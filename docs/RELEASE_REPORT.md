@@ -9,9 +9,15 @@ Branch: `claude/vigilant-brahmagupta-phjxwt`, merged into `main`.
 - Cloud Functions: not deployed. Billing is off for the Firebase project, so functions cannot run there; the API sends order notifications.
 - Live check: `node tests/smoke-live.mjs` passes (store, search, cart, checkout, worker and admin portals, policy pages). Real orders still need a sign-in test by the owner.
 
-## Update: PIN sign-in, floating nav, tactile buttons (not yet deployed)
+## Update: PIN sign-in, floating nav, tactile buttons (deployed 2026-12-08)
 
-Waiting for the owner's approval before it goes to `main` and live.
+- API: Worker version `7cb8a126-5f74-45f5-93dc-67ab76f0d7c9`. Roll back to the previous version `5c2363e3-194c-4dfe-8852-dfb1a4d82c5e` with `npx wrangler rollback` in `worker/`.
+- Database rules: published from `database.rules.json`; the rules from just before were saved outside the repository.
+- Website: `gh-pages` commit `a5e9217`. The previous build is `1a7b8cf`.
+- Live checks passed:
+  - `node tests/smoke-live.mjs`;
+  - the floating nav, the PIN sign-in screen and staff email-only sign-in, with no console errors.
+- The Android app needs a new build and Play release to get the new sign-in and haptics. Until then, installed copies ask users to update when they next sign in.
 
 - **No WhatsApp or SMS codes anywhere.**
   - Customers sign in with their mobile number and a 4-digit PIN. A new customer gives a name and sets a PIN. An existing customer sets a PIN the first time and keeps their orders and addresses.
