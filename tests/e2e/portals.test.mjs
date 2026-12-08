@@ -75,6 +75,14 @@ test('customer browses, searches in Telugu transliteration, logs in and places a
   assert.equal(orders.length, 1);
   assert.equal(orders[0].paymentMethod, 'cod');
   assert.equal(orders[0].status, 'placed');
+  // Offers are opt-in: off by default, and the switch stores the customer's choice.
+  const custUid = orders[0].uid;
+  await cust.goto(BASE + '/?emu=1#account');
+  await cust.waitForSelector('[data-act="offers"]');
+  assert.match(await cust.textContent('[data-act="offers"] .badge'), /Off/);
+  await cust.click('[data-act="offers"]');
+  await cust.waitForFunction(() => /On/.test(document.querySelector('[data-act="offers"] .badge')?.textContent || ''));
+  assert.equal(await db.get(`users/${custUid}/notificationPreferences/offersAndReminders`), true);
 });
 
 test('worker claims, packs (one item unavailable), delivers with doorstep code and records split payment', { skip: !ready && 'dev servers not running' }, async () => {
@@ -111,6 +119,8 @@ test('worker claims, packs (one item unavailable), delivers with doorstep code a
   await work.fill('#pRef', 'utr123456789');
 
   // The customer (not the worker) sees the code in the app; it matches the one sent.
+  await cust.goto(BASE + '/?emu=1#orders');
+  await cust.click('[data-act="track"]');
   await cust.waitForSelector('[data-act="show-code"]', { timeout: 15000 });
   await cust.click('[data-act="show-code"]');
   await cust.waitForSelector('.code-box');

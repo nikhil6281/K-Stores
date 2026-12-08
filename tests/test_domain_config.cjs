@@ -43,13 +43,12 @@ assert(wranglerToml.includes('https://srisaistores.in'), 'wrangler.toml must all
 assert(wranglerToml.includes('https://www.srisaistores.in'), 'wrangler.toml must allow www.srisaistores.in');
 assert(wranglerToml.includes('https://nikhil6281.github.io'), 'wrangler.toml must preserve nikhil6281.github.io');
 
-// 7. Cloudflare Worker source index.js
-const workerJs = fs.readFileSync('worker/src/index.js', 'utf8');
-assert(workerJs.includes("'https://srisaistores.in'"), 'worker/src/index.js must include https://srisaistores.in');
-assert(workerJs.includes("'https://www.srisaistores.in'"), 'worker/src/index.js must include https://www.srisaistores.in');
-assert(workerJs.includes("'https://nikhil6281.github.io'"), 'worker/src/index.js must include https://nikhil6281.github.io');
-assert(workerJs.includes("'capacitor://localhost'"), 'worker/src/index.js must include capacitor://localhost');
-assert(workerJs.includes("'http://localhost'"), 'worker/src/index.js must include http://localhost');
+// 7. API CORS defaults (worker/src/app.js)
+const workerJs = fs.readFileSync('worker/src/app.js', 'utf8');
+assert(workerJs.includes("'https://srisaistores.in'"), 'worker/src/app.js must include https://srisaistores.in');
+assert(workerJs.includes("'https://www.srisaistores.in'"), 'worker/src/app.js must include https://www.srisaistores.in');
+assert(workerJs.includes("'capacitor://localhost'"), 'worker/src/app.js must include capacitor://localhost');
+assert(workerJs.includes("'http://localhost'"), 'worker/src/app.js must include http://localhost');
 
 // 8. deploy-gh-pages.cjs
 const deployScript = fs.readFileSync('scripts/deploy-gh-pages.cjs', 'utf8');

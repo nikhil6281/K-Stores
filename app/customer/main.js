@@ -321,6 +321,7 @@ function accountView() {
       ${S.user ? `<button data-act="view" data-view="orders"><span class="i">🧾</span><span class="grow">${esc(t('myOrders'))}</span>›</button><button data-act="addresses"><span class="i">📍</span><span class="grow">${esc(t('addresses'))}</span>›</button>` : ''}
       <button data-act="lang"><span class="i">🌐</span><span class="grow">${esc(t('language'))}</span><span class="muted">${S.lang === 'te' ? 'తెలుగు' : 'English'}</span></button>
       ${S.user && 'Notification' in window ? `<button data-act="push"><span class="i">🔔</span><span class="grow">${esc(t('notifications'))}</span><span class="badge ${prefsOn ? 'b-green' : 'b-gray'}">${esc(blocked ? t('notifBlocked') : prefsOn ? t('notifOn') : t('notifOff'))}</span></button>` : ''}
+      ${S.user ? `<button data-act="offers"><span class="i">🏷️</span><span class="grow">${esc(t('offersOpt'))}<span class="tiny muted" style="display:block">${esc(t('offersOptNote'))}</span></span><span class="badge ${S.offersOn ? 'b-green' : 'b-gray'}">${esc(S.offersOn ? t('notifOn') : t('notifOff'))}</span></button>` : ''}
       <a href="${esc(waLink('Hi Sri Sai, I need help.'))}" target="_blank" rel="noopener"><span class="i">💬</span><span class="grow">${esc(t('help'))}</span>›</a>
       <a href="tel:+91${esc(cfg.phone || '')}"><span class="i">📞</span><span class="grow">${esc(cfg.formattedPhone || '')}</span>›</a>
     </div>
@@ -576,10 +577,11 @@ async function loginGoogle() {
 let unsubs = [];
 function onUser(user) {
   unsubs.forEach(u => u()); unsubs = [];
-  S.user = user; S.profile = null; S.addresses = []; S.orders = []; S.ordersLoaded = false;
+  S.user = user; S.profile = null; S.addresses = []; S.orders = []; S.ordersLoaded = false; S.offersOn = false;
   if (!user) { render(); return; }
   const seen = new Map();
   unsubs.push(onValue(ref(db, `users/${user.uid}/profile`), (s) => { S.profile = s.val() || {}; if (S.view === 'account') render(); }));
+  unsubs.push(onValue(ref(db, `users/${user.uid}/notificationPreferences/offersAndReminders`), (s) => { S.offersOn = s.val() === true; if (S.view === 'account') render(); }));
   unsubs.push(onValue(ref(db, `users/${user.uid}/addresses`), (s) => {
     S.addresses = Object.entries(s.val() || {}).map(([id, a]) => ({ ...a, id })).filter(a => a && typeof a.address === 'string').sort((a, b) => (b.isDefault === true) - (a.isDefault === true) || String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
     renderHeaderAddr(); if (openCartSheet) renderCartSheet();
@@ -721,6 +723,7 @@ function setView(v, catId) {
 }
 function fromHash() {
   const [v, id] = location.hash.slice(1).split('/');
+  if (trackSheet) trackSheet.close(); // a route change (e.g. Back) must not leave the tracking sheet over the new screen
   S.view = ['cats', 'orders', 'account'].includes(v) ? v : 'home';
   if (v === 'cats') S.catId = id || null;
   render();
@@ -756,6 +759,7 @@ document.addEventListener('click', (e) => {
     case 'pick-addr': pickAddress(); break;
     case 'new-addr': openAddressForm(null, () => renderCartSheet()); break;
     case 'edit-name': editName(); break;
+    case 'offers': if (S.user) update(ref(db, `users/${S.user.uid}/notificationPreferences`), { offersAndReminders: !S.offersOn }).catch(e => toast(e.message, 'error')); break;
     case 'push': (localStorage.getItem('ss_push') === '1' ? disablePush() : enablePush()); break;
     case 'delete-account': deleteAccount(); break;
     case 'place': placeOrder(el); break;

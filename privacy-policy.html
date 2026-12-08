@@ -3,72 +3,54 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Privacy Policy — Sri Sai Anantapur</title>
-  <link rel="icon" type="image/png" sizes="48x48" href="./assets/logo/favicon-48.png?v=2">
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
-  <script src="config.js"></script>
-  <style>
-    body { font-family: 'Inter', sans-serif; line-height: 1.6; color: #1F2937; background: #F9FAFB; margin: 0; padding: 24px 16px; }
-    .box { max-width: 760px; margin: 0 auto; background: #fff; padding: 32px; border-radius: 12px; border: 1px solid #E5E7EB; }
-    h1 { font-size: 24px; color: #0C831F; margin-bottom: 8px; }
-    h2 { font-size: 16px; margin-top: 24px; color: #111827; }
-    p, li { font-size: 14px; color: #4B5563; }
-    a { color: #0C831F; font-weight: 600; text-decoration: none; }
-    a:hover { text-decoration: underline; }
-    .footer-nav { margin-top: 32px; padding-top: 16px; border-top: 1px solid #E5E7EB; font-size: 13px; }
-    .badge { display: inline-block; background: #ECFDF5; color: #065F46; padding: 2px 8px; border-radius: 4px; font-size: 12px; font-weight: 600; }
-  </style>
+  <title>Privacy Policy — Sri Sai, Anantapur</title>
+  <meta name="description" content="What personal data Sri Sai collects, why, who it is shared with, how long it is kept and how to delete it.">
+  <link rel="icon" type="image/png" sizes="48x48" href="./assets/logo/favicon-48.png">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./app/shared/policy.css">
 </head>
 <body>
-  <div class="box">
-    <h1>Privacy Policy — Sri Sai</h1>
-    <p><em>Effective Date: October 2026 | Anantapur, Andhra Pradesh <span class="badge">DPDP Act Compliant</span></em></p>
-    
-    <h2>1. Data We Collect</h2>
-    <p>When you place an order with Sri Sai, we collect only the necessary information to fulfill your grocery delivery in Anantapur:</p>
+  <main class="box">
+    <a class="brand" href="./index.html"><img src="./assets/logo/app-icon-192.png" alt="">Sri Sai</a>
+    <h1>Privacy Policy</h1>
+    <p class="updated">Sri Sai, Anantapur, Andhra Pradesh · Last updated: 8 December 2026</p>
+    <h2>1. What we collect</h2>
+    <table>
+    <tr><th>Data</th><th>Why</th></tr>
+    <tr><td>Mobile number</td><td>Sign-in codes, order and delivery codes, contacting you about your order</td></tr>
+    <tr><td>Name and delivery addresses (with optional landmark and PIN)</td><td>Delivering your order</td></tr>
+    <tr><td>Precise location (only if you tap "Use my current location")</td><td>Helping our delivery partner find you</td></tr>
+    <tr><td>Order history, items, amounts and how you paid (cash or UPI, and the UPI transaction reference)</td><td>Fulfilling orders, accounting, resolving disputes</td></tr>
+    <tr><td>Email and name from Google (only if you sign in with Google)</td><td>Sign-in</td></tr>
+    <tr><td>Notification token (only if you turn on notifications)</td><td>Sending order updates and, if you choose, offers</td></tr>
+    <tr><td>Search terms that returned no results (without your identity)</td><td>Deciding which products to stock</td></tr>
+    </table>
+    <p>We do not collect your UPI PIN, card numbers or bank login details. Online prepayment is not offered.</p>
+    <h2>2. Who can see your data</h2>
     <ul>
-      <li><strong>Full Name & Contact:</strong> To address delivery packages and coordinate doorstep handover.</li>
-      <li><strong>10-Digit Mobile Number:</strong> For WhatsApp order updates, OTP authentication, and delivery rider calls.</li>
-      <li><strong>Delivery Address & Landmarks:</strong> Mandatory street, building, and landmark details in Anantapur (PINs 515001–515005).</li>
-      <li><strong>Optional Precise GPS Location:</strong> If you explicitly tap <em>"Share my location"</em> at checkout, we capture your device latitude, longitude, and accuracy to help our delivery rider navigate directly to your house. This is 100% optional and only used for your delivery.</li>
-      <li><strong>Doorstep Delivery Code:</strong> A cryptographic 4-digit code generated for proof of delivery to protect against misdelivery and fraud.</li>
-      <li><strong>Account Details:</strong> Email OTP authentication (6-digit verification code) or Google Account for secure login and past order history.</li>
-      <li><strong>Push Notification Tokens:</strong> If you grant permission, we securely store your device push token and language preference to deliver live order tracking alerts and occasional store offers; you can manage preferences or opt out anytime in your Account.</li>
+    <li><strong>Delivery and packing staff</strong> see your name, phone number and address only for orders assigned to them. They never see your delivery code.</li>
+    <li><strong>Store owner and authorised managers</strong> can see orders to run the store. Exported reports leave out phone numbers and addresses.</li>
+    <li><strong>Service providers</strong> who process data for us: Google Firebase (sign-in, database, notifications), Cloudflare (our server), Meta WhatsApp Business and Twilio (sending codes and messages), and Resend (staff sign-in emails). We do not sell your data.</li>
     </ul>
-
-    <h2>2. Role-Based Access: Who Sees What</h2>
-    <p>We enforce strict least-privilege security boundaries:</p>
+    <h2>3. How long we keep it</h2>
     <ul>
-      <li><strong>Delivery Riders / Staff:</strong> Can only view customer addresses, phone numbers, and location pins for <em>active orders</em> currently assigned to them. Once an order is marked delivered, delivery staff can no longer access your personal address or GPS coordinates.</li>
-      <li><strong>Customer:</strong> You can only read your own orders and private delivery codes. Your delivery code is visible only while your order is <em>Out for Delivery</em>.</li>
-      <li><strong>Store Owner:</strong> Retains encrypted audit logs for reconciliation, dispute resolution, and statutory compliance.</li>
+    <li>Precise location saved with an order is deleted automatically 30 days after delivery.</li>
+    <li>Sign-in and delivery codes are stored only in protected (hashed) form and expire within minutes.</li>
+    <li>Order and payment records are kept as long as needed for accounting and legal requirements.</li>
     </ul>
-
-    <h2>3. Location Data Retention & Deletion</h2>
-    <p>Precise GPS coordinates are purged automatically from our databases 30 days after your order is delivered. You may also remove your saved coordinates or saved addresses at any time in your customer account profile, or permanently delete your account using <a href="./delete-account.html">Account & Data Deletion</a>.</p>
-
-    <h2>4. Financial Data & Security</h2>
-    <p>Payment card, UPI, and net banking transactions are processed securely by Razorpay (PCI-DSS Level 1 compliant). Sri Sai never stores or handles your bank account, card credentials, or UPI PINs.</p>
-
-    <h2>5. Grievance Officer & Your Rights (DPDP Act 2023)</h2>
-    <p>Under the Digital Personal Data Protection Act 2023, you have the right to review, update, or request the deletion of your personal profile. For any privacy requests or inquiries, contact our Grievance Officer:</p>
+    <h2>4. Deleting your account</h2>
+    <p>Delete your account in the app (<strong>Account → Delete my account</strong>) or follow <a href="./delete-account.html">these steps</a>. This deletes your profile, saved addresses, notification tokens and login. Order records needed for accounting are kept, without your saved addresses' location data or email.</p>
+    <h2>5. Security</h2>
+    <p>Data is sent over encrypted connections. Access is limited by role, and important actions by staff are recorded in an audit log.</p>
+    <h2>6. Your rights and grievances</h2>
+    <p>You can ask to see, correct or delete your personal data, or raise a complaint, by contacting our Grievance Officer:</p>
     <ul>
-      <li><strong>Officer:</strong> Somala Pandu Ranga Naidu, Grievance Officer</li>
-      <li><strong>Email:</strong> <a href="mailto:grievance@srisai.in">grievance@srisai.in</a> (or <a href="mailto:support@srisai.in">support@srisai.in</a>)</li>
-      <li><strong>Phone / WhatsApp:</strong> +91 79897 92937</li>
-      <li><strong>Address:</strong> Old Town, Anantapur, Andhra Pradesh - 515001</li>
+    <li><strong>Grievance Officer:</strong> Somala Pandu Ranga Naidu</li>
+    <li><strong>Phone / WhatsApp:</strong> <a href="tel:+917989792937">+91 79897 92937</a></li>
+    <li><strong>Email:</strong> <a href="mailto:grievance@srisai.in">grievance@srisai.in</a></li>
+    <li><strong>Address:</strong> Old Town, Anantapur, Andhra Pradesh - 515001</li>
     </ul>
-    
-    <div class="footer-nav">
-      <a href="./index.html">← Back to Store</a> • 
-      <a href="./about-us.html">About Us</a> • 
-      <a href="./contact-us.html">Contact Us</a> • 
-      <a href="./terms.html">Terms of Service</a> • 
-      <a href="./privacy-policy.html">Privacy Policy</a> • 
-      <a href="./refund-policy.html">Cancellation & Refund</a> • 
-      <a href="./shipping-policy.html">Shipping & Delivery</a> • 
-      <a href="./delete-account.html">Delete Account</a>
-    </div>
-  </div>
+    <nav class="footer-nav"><a href="./index.html">← Back to store</a><a href="./about-us.html">About us</a><a href="./contact-us.html">Contact</a><a href="./terms.html">Terms</a><a href="./privacy-policy.html">Privacy</a><a href="./refund-policy.html">Cancellations &amp; refunds</a><a href="./shipping-policy.html">Delivery policy</a><a href="./delete-account.html">Delete account</a></nav>
+  </main>
 </body>
 </html>

@@ -1,0 +1,129 @@
+# Sri Sai — Deployment, rollback and configuration
+
+This release changes the API, the database security rules, the three web apps (customer, worker, admin) and the Cloud Functions. **Nothing here deletes or rewrites existing data.** Deploy in the order below. Each step can be rolled back on its own.
+
+## 0. Before you start (backups)
+
+1. **Database export.** Firebase console → Realtime Database → ⋮ → *Export JSON*. Keep the file somewhere private. It contains customer data.
+2. **Current rules.** Firebase console → Realtime Database → Rules. Copy the current rules into a private file (the console also keeps a rules history).
+3. **Current API version.** Run `npx wrangler deployments list` in `worker/` and note the current version id.
+4. **Current website.** The live site is the `gh-pages` branch. Note its latest commit id: `git ls-remote origin gh-pages`.
+
+## 1. Configure the API secrets
+
+See `worker/README.md` → *Secrets*. New in this release:
+
+- `OTP_SEAL_KEY` (required, a long random string)
+- `REVIEWER_PHONE` and `REVIEWER_OTP` (optional, for Google Play review only)
+- `RESEND_API_KEY` and `EMAIL_FROM` (optional, staff email sign-in)
+- `FIREBASE_PROJECT_NUMBER` (only if App Check is enforced)
+
+No longer used, delete after the new API is live: `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `OTP_TEST_MODE`.
+
+## 2. Deploy the API first
+
+```bash
+cd worker && npm install && npx wrangler deploy
+```
+
+The new API still accepts the old login paths. The old website's online-payment button stops working as soon as the API is replaced, because the Razorpay endpoints are removed. Do steps 2–5 together in one short window, preferably when the store is closed.
+
+Rollback:
+
+```bash
+cd worker && npx wrangler rollback
+```
+
+## 3. Deploy the database rules
+
+Deploy right after step 2. The new rules make orders, payments, stock and finance records writable **only by the API**.
+
+```bash
+npx -y firebase-tools@15 deploy --only database --project k-store-ae9dd
+```
+
+Rollback: paste the rules saved in step 0 into the console and click *Publish*.
+
+## 4. Set the store settings (admin portal → Settings)
+
+Sign in to `/admin` as the owner and set:
+
+- **Store UPI ID (merchant).** Required. The worker app shows a QR for this UPI ID only. Until it is set, workers cannot record UPI payments. Use the store's business UPI ID, never a worker's personal one.
+- Delivery fee, free-delivery threshold, minimum order, delivery PIN codes, store open/closed, announcement.
+
+Then open **Staff** and check every existing worker's role. Workers who were added before this release and have no role are treated as **Delivery**. Give Admin, Manager or Cashier roles explicitly.
+
+## 5. Deploy the website (customer, worker and admin)
+
+```bash
+npm ci && npm run build
+```
+
+`npm run build` builds into `dist/` and publishes `dist/` to the `gh-pages` branch (`scripts/deploy-gh-pages.cjs`). The service worker version is `sri-sai-v30`, so installed copies update on their next visit.
+
+Rollback: push the previous `gh-pages` commit noted in step 0:
+
+```bash
+git push --force-with-lease origin <previous-commit-id>:gh-pages
+```
+
+## 6. Deploy Cloud Functions
+
+The functions now only send offers, and only to customers who turned on **Offers & reminders**. Order-status notifications come from the API, so the old status trigger is removed, and so are the email-code functions (which had a fixed reviewer code).
+
+```bash
+cd functions && npm install && cd .. && npx -y firebase-tools@15 deploy --only functions --project k-store-ae9dd
+```
+
+When asked whether to delete `onOrderStatusChanged`, `sendEmailOtp` and `verifyEmailOtp`, answer **yes**.
+
+## 7. Android app
+
+Rebuild the app so it contains the new web code:
+
+```bash
+npm run build:mobile
+```
+
+Then open `android/` in Android Studio, raise `versionCode`, and build a signed bundle. See `docs/PLAY_STORE.md`.
+
+## 8. Smoke test on production
+
+1. Customer: sign in, add 2 items, place a Pay on Delivery order, confirm the order code, see it in *Orders*.
+2. Worker: go on shift, claim the order, tick the packing list, mark packed and out for delivery, mark reached.
+3. Customer: open the order and read the delivery code.
+4. Worker: choose UPI, scan the store QR, enter the reference and the delivery code, complete.
+5. Admin: Finance → UPI checks → verify; Workers & cash → confirm the handover.
+6. Admin: Reports → download today's orders and check that it opens.
+
+---
+
+## Environment variables
+
+**API (Cloudflare Worker).** Listed in `worker/README.md`.
+
+**Web apps** (`config.js` and `public/config.js`, both public by design):
+
+- `firebase` (web config)
+- `apiBaseUrl`
+- `fcmVapidKey`
+- `appCheckSiteKey` (empty until App Check is set up)
+- store name, phone and city
+
+No secrets are kept in these files.
+
+**Cloud Functions.** No custom variables. They use the default service account.
+
+**Local development only:**
+- `ALLOW_DEV_ORIGINS=true` (dev API)
+- `?emu=1` in the browser (emulator mode)
+
+Never set either in production.
+
+## Data migration notes
+
+- **No destructive migration.** Customer uids are unchanged (`usr_p_` + hash of the phone number), so accounts, addresses, carts and order history carry over.
+- Old orders keep all their fields, including historical Razorpay payment ids and refund records. Nothing is rewritten; they stay in the database and in your JSON export. The new admin portal shows their status and totals but not the Razorpay ids, so use the Razorpay dashboard for those.
+- **The collection ledger starts at go-live.** Orders delivered before this release have no ledger entries, so they are not included in worker cash balances. Old `cashReconciliations` records are kept but not used in the new totals.
+- **Existing staff.** Staff without a `roleKey` get the Delivery role. Owners are still the uids in `admins/`.
+- **Old online orders** still in `payment_pending` are not shown to workers. They are left untouched. Check the Razorpay dashboard for any of them that was paid.

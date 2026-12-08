@@ -17,25 +17,24 @@ console.log('✅ File existence in root, public/, and dist/ verified');
 const content = fs.readFileSync(rootFile, 'utf8');
 
 // Title & Meta
-assert(content.includes('Account & Data Deletion — Sri Sai'), 'Title must be Account & Data Deletion — Sri Sai');
+assert(content.includes('<title>Delete your account — Sri Sai'), 'Title must name the app (Sri Sai)');
 assert(content.includes('srisaistores.in/delete-account.html'), 'Canonical tag must point to https://srisaistores.in/delete-account.html');
 assert(content.includes('79897 92937') || content.includes('7989792937'), 'Helpline must contain 79897 92937');
 assert(content.includes('nickeygonu@gmail.com'), 'Email must contain nickeygonu@gmail.com');
 assert(content.includes('515001'), 'Must mention Anantapur PIN 515001');
 
 // Methods
-assert(content.includes('Method 1') && content.includes('Delete Account & Data'), 'Must document Method 1: In-app deletion');
-assert(content.includes('Method 2') && content.includes('deletionRequestForm'), 'Must provide Method 2: Online deletion request form');
-assert(content.includes('7 business days') || content.includes('7 days'), 'Must specify 7-day deletion timeframe');
-assert(content.includes('push notification') || content.includes('push tokens') || content.includes('FCM'), 'Must list push notification token deletion');
-assert(content.includes('saved delivery addresses') || content.includes('Saved Addresses'), 'Must list saved delivery addresses deletion');
+assert(content.includes('Option 1') && content.includes('in the app'), 'Must document in-app deletion');
+assert(content.includes('Option 2') && content.includes('id="delForm"'), 'Must offer a web request path that does not need the app');
+assert(!/Compliant|submitted successfully|Reference ID/i.test(content), 'Must not claim compliance or fake a submitted request');
+assert(content.includes('Notification tokens'), 'Must list push notification token deletion');
+assert(content.includes('saved addresses'), 'Must list saved delivery addresses deletion');
 assert(content.includes('Tax') || content.includes('tax') || content.includes('GST'), 'Must explain statutory tax/accounting retention');
 
-// Index.html checks
-const indexHtml = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
-assert(indexHtml.includes('href="./delete-account.html"'), 'index.html must link to delete-account.html');
-assert(indexHtml.includes('btnDeleteAccount'), 'index.html must contain btnDeleteAccount');
-assert(indexHtml.includes('tDeleteAccountLink'), 'index.html must contain tDeleteAccountLink');
+// Customer app: in-app deletion and a link to the web page
+const appJs = fs.readFileSync(path.join(root, 'app', 'customer', 'main.js'), 'utf8');
+assert(appJs.includes('href="delete-account.html"'), 'customer app must link to delete-account.html');
+assert(appJs.includes("'/api/account/delete'"), 'customer app must offer in-app deletion');
 
 // Other policy pages
 const policies = ['privacy-policy.html', 'terms.html', 'about-us.html', 'contact-us.html', 'refund-policy.html', 'shipping-policy.html'];

@@ -1,4 +1,15 @@
-# RA Store — Targeted Fixes Changelog (CHANGES.md)
+# Changelog
+
+## Pay on Delivery redesign (this release)
+
+Pay-on-Delivery-only ordering, a new customer store, a worker portal with doorstep codes and cash/UPI recording, an admin portal with roles and finance, hardened security, and Google Play preparation. Razorpay checkout and refunds are removed; historical payment records are kept.
+
+Details: `docs/RELEASE_REPORT.md`. Deployment and rollback: `docs/DEPLOYMENT.md`. Play Store checklist: `docs/PLAY_STORE.md`.
+
+---
+
+## Earlier changes (historical, describes the previous Razorpay-based version)
+
 
 This document summarizes every file modified or added across Parts A, B, C, and D.
 

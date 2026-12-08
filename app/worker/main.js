@@ -2,7 +2,7 @@
 import '../shared/base.css';
 import './worker.css';
 import qrcode from 'qrcode-generator';
-import { auth, db, signOut, ref, onValue, get, query, orderByChild, equalTo, limitToLast } from '../shared/firebase.js';
+import { auth, db, signOut, ref, onValue, query, orderByChild, equalTo, limitToLast } from '../shared/firebase.js';
 import { api, $, $$, esc, rupees, h, toast, sheet, confirmDialog, busy, watchNetwork, istToday, fmtTime, fmtDateTime, timeAgo, itemsOf, STATUS_LABEL } from '../shared/core.js';
 import { staffSession } from '../shared/staff-login.js';
 

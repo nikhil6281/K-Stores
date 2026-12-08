@@ -188,7 +188,7 @@ export function adminRoutes(api) {
     let sent = 0, skipped = 0;
     const offerId = newId('off');
     for (const [uid, u] of Object.entries(users)) {
-      if (u?.notificationPreferences?.offersAndReminders === false) { skipped++; continue; }
+      if (u?.notificationPreferences?.offersAndReminders !== true) { skipped++; continue; } // offers are opt-in only
       const hist = Object.values(u?.offerHistory || {});
       if (hist.filter(h => ctx.nowMs - Date.parse(h.sentAt) < 7 * 86400000).length >= 3) { skipped++; continue; }
       const tokens = Object.values(u?.fcmTokens || {}).map(v => (typeof v === 'string' ? v : v?.token)).filter(Boolean);
