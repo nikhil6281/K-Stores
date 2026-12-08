@@ -10,9 +10,10 @@ const publicFile = path.join(root, 'public', 'delete-account.html');
 const distFile = path.join(root, 'dist', 'delete-account.html');
 
 assert(fs.existsSync(rootFile), 'delete-account.html must exist in repository root');
-assert(fs.existsSync(publicFile), 'public/delete-account.html must exist');
+assert(!fs.existsSync(publicFile), 'public/delete-account.html must not exist (it would replace the built page)');
 assert(fs.existsSync(distFile), 'dist/delete-account.html must exist after build');
-console.log('✅ File existence in root, public/, and dist/ verified');
+assert(!fs.readFileSync(distFile, 'utf8').includes('app/shared/policy.css'), 'built delete-account.html must use the bundled stylesheet');
+console.log('✅ Source and built deletion page verified');
 
 const content = fs.readFileSync(rootFile, 'utf8');
 

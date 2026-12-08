@@ -28,12 +28,7 @@ if (fs.existsSync(root404)) {
   console.log('✅ 404.html copied to dist');
 }
 
-// 3b. Ensure delete-account.html exists in dist
-const rootDeleteAccount = path.resolve(__dirname, '..', 'delete-account.html');
-if (fs.existsSync(rootDeleteAccount)) {
-  fs.copyFileSync(rootDeleteAccount, path.join(distPath, 'delete-account.html'));
-  console.log('✅ delete-account.html copied to dist');
-}
+// 3b. delete-account.html is built by Vite like the other policy pages (copying the source over it would break its styles).
 
 // 4. Ensure .well-known/assetlinks.json exists in dist
 const assetlinksSrc = path.resolve(__dirname, '..', '.well-known', 'assetlinks.json');
