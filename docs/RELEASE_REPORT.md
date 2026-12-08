@@ -9,6 +9,28 @@ Branch: `claude/vigilant-brahmagupta-phjxwt`, merged into `main`.
 - Cloud Functions: not deployed. Billing is off for the Firebase project, so functions cannot run there; the API sends order notifications.
 - Live check: `node tests/smoke-live.mjs` passes (store, search, cart, checkout, worker and admin portals, policy pages). Real orders still need a sign-in test by the owner.
 
+## Update: PIN sign-in, floating nav, tactile buttons (not yet deployed)
+
+Waiting for the owner's approval before it goes to `main` and live.
+
+- **No WhatsApp or SMS codes anywhere.**
+  - Customers sign in with their mobile number and a 4-digit PIN. A new customer gives a name and sets a PIN. An existing customer sets a PIN the first time and keeps their orders and addresses.
+  - 5 wrong PINs lock the number for 15 minutes. Easy PINs (1234, 0000, ...) are refused.
+  - The owner or an admin can reset a PIN from Settings → Customer sign-in help. The reset is written to the audit log.
+  - Orders no longer need a confirmation code.
+  - Staff sign in with Google or an email code only.
+  - The doorstep delivery code is still required; it is shown only in the customer's app.
+- **Floating pill navigation** with five icon tabs: Home, Categories, Cart (with a count badge), Orders (with a live-order dot) and Account (with a signed-in dot). A highlight slides to the active tab.
+- **Tactile feedback** across the store, worker and admin apps:
+  - Buttons press in and spring back, with a ripple.
+  - Main buttons show a loading state, then a check mark.
+  - On Android the phone vibrates gently (`@capacitor/haptics`); the web stays silent.
+  - Respects "reduce motion".
+- **After deploying:**
+  - Delete the unused Worker secrets: `WHATSAPP_ACCESS_TOKEN`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, the three `RAZORPAY_*` and `FIREBASE_DATABASE_AUTH`.
+  - Delete the database nodes `whatsappOtps` and `orderConfirmationOtps`.
+  - Keep `OTP_SEAL_KEY` and never change it, because it protects the PINs.
+
 ## 1. What changed
 
 - **API (`worker/src`), rebuilt on the same database:**

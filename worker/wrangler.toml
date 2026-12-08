@@ -4,12 +4,6 @@ compatibility_date = "2024-04-01"
 
 # Non-secret configuration. Secrets are set with `npx wrangler secret put NAME` (see README.md).
 [vars]
-WHATSAPP_PHONE_NUMBER_ID = "1413011581899185"
-WHATSAPP_WABA_ID = "4550276351881942"
-WHATSAPP_TEMPLATE_NAME = "sri_sai_login_otp"
-WHATSAPP_TEMPLATE_LANG = "en"
-# Optional: approved WhatsApp template used to send customers their delivery code. Leave empty to skip.
-WHATSAPP_DELIVERY_TEMPLATE_NAME = ""
 FRONTEND_URL = "https://srisaistores.in"
 ALLOWED_ORIGINS = "https://srisaistores.in,https://www.srisaistores.in,https://nikhil6281.github.io,http://localhost,https://localhost,capacitor://localhost"
 # Set to "true" only after App Check is configured in the web app and the Android app.

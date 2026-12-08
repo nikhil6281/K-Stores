@@ -37,7 +37,7 @@ Play requires account deletion both inside the app and through a web link.
 
 Use these answers for the rest of the form:
 
-- **Shared with third parties:** No. The phone number goes to Meta (WhatsApp) and, as a fallback, Twilio only to deliver the login code. Firebase (Google), Cloudflare and Resend process data on the store's behalf as service providers, which Play counts as not "sharing".
+- **Shared with third parties:** No. No SMS or WhatsApp provider is used. Firebase (Google), Cloudflare and Resend process data on the store's behalf as service providers, which Play counts as not "sharing".
 - **Payment information:** Not collected. Payment happens at the door. The app stores only the amount, the method (cash or UPI), the cash given and change returned, and a UPI transaction reference if the worker enters one.
 - **Encrypted in transit:** Yes (HTTPS).
 - **Users can request deletion:** Yes, with the link from section 2.
@@ -50,7 +50,7 @@ Use these answers for the rest of the form:
 - **Privacy policy:** `https://srisaistores.in/privacy-policy.html`, also linked from the app's Account screen.
 - **Contact:** the email and phone in the listing must match `contact-us.html`.
   - Support and grievance email on the site: `nickeygonu@gmail.com`, shown alongside the older `@srisai.in` addresses. Use `nickeygonu@gmail.com` as the Play Console contact email.
-- **Reviewer access.** Set `REVIEWER_PHONE` and `REVIEWER_OTP` as API secrets, and give the same pair to Google in Play Console → App access. Delete both secrets after approval.
+- **Reviewer access.** No special login is needed: the reviewer can create an account with any 10-digit mobile number and a 4-digit PIN. In Play Console → App access, say so (for example: "Tap Log in, enter any 10-digit mobile number starting with 6–9, then your name and a 4-digit PIN"). Delete reviewer test orders afterwards.
 - **Financial features declaration:** answer that the app has no in-app payments. Orders are paid on delivery. There is no wallet, credit or loan.
 - **Content rating, target audience (not children) and news app (no):** Owner fills these in.
 

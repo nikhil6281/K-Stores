@@ -39,7 +39,7 @@ npm run dev
 
 Then open http://127.0.0.1:5173/?emu=1. Add `?emu=1` to the worker and admin URLs too.
 
-In local mode no WhatsApp or SMS is sent. Read the login code from http://127.0.0.1:8787/__dev/outbox?phone=9XXXXXXXXX (this route exists only in the local dev API, never in the deployed Worker). The seed creates sample products; set a store UPI ID in admin Settings to try UPI payments.
+Customers sign in with any 10-digit number and a 4-digit PIN they choose; nothing is sent. Staff email sign-in codes appear at http://127.0.0.1:8787/__dev/outbox?phone=name@example.com (this route exists only in the local dev API, never in the deployed Worker). The seed creates sample products; set a store UPI ID in admin Settings to try UPI payments.
 
 ## Test
 

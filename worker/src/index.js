@@ -2,7 +2,7 @@
 import { createApp } from './app.js';
 import { createRtdb } from './lib/rtdb.js';
 import { verifyFirebaseIdToken, verifyAppCheckToken, getServiceAccessToken, mintCustomToken } from './lib/google.js';
-import { sendOtpMessage, sendPush } from './lib/messaging.js';
+import { sendPush } from './lib/messaging.js';
 import { sha256Hex } from './lib/util.js';
 
 function buildDeps(env) {
@@ -16,7 +16,6 @@ function buildDeps(env) {
     verifyIdToken: (t) => verifyFirebaseIdToken(t, env.FIREBASE_PROJECT_ID),
     verifyAppCheck: env.FIREBASE_PROJECT_NUMBER ? (t) => verifyAppCheckToken(t, env.FIREBASE_PROJECT_NUMBER) : null,
     mintCustomToken: (uid, claims) => mintCustomToken(env, uid, claims),
-    sendOtp: (p10, code, purpose) => sendOtpMessage(env, p10, code, purpose),
     sendPush: (token, payload) => sendPush(env, token, payload),
     async deleteAuthUser(uid) {
       const t = await getServiceAccessToken(env);

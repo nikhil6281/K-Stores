@@ -139,13 +139,15 @@ export function staffRoutes(api) {
     return json({ success: true, status: fields.status });
   });
 
-  // Worker reached the customer: generate and send the delivery OTP (never returned to the worker).
+  // Worker reached the customer: create the delivery code. It is shown only in the customer's app
+  // (encrypted at rest, never returned to the worker, never sent by WhatsApp/SMS).
   api.post('/api/staff/order/reached', async (ctx) => {
     const { a, key, order } = await assigned(ctx, 'staff.deliver');
     if (order.status !== 'out_for_delivery') fail(409, 'INVALID_STATE', 'Start the delivery before marking arrival.');
     const rec = await ctx.db.get(`deliveryOtps/${key}`);
     if (rec && rec.lockedUntil > ctx.nowMs) fail(423, 'OTP_LOCKED', `Code entry is locked for ${Math.ceil((rec.lockedUntil - ctx.nowMs) / 60000)} min after wrong attempts. Call the store.`);
-    if (rec && ctx.nowMs - (rec.lastSentAt || 0) < OTP_RESEND_COOLDOWN_MS) fail(429, 'RATE_LIMITED', `Please wait ${Math.ceil((OTP_RESEND_COOLDOWN_MS - (ctx.nowMs - rec.lastSentAt)) / 1000)} seconds before sending a new code.`);
+    if (rec && ctx.nowMs - (rec.lastSentAt || 0) < OTP_RESEND_COOLDOWN_MS) fail(429, 'RATE_LIMITED', `Please wait ${Math.ceil((OTP_RESEND_COOLDOWN_MS - (ctx.nowMs - rec.lastSentAt)) / 1000)} seconds before making a new code.`);
+    if (!ctx.env.OTP_SEAL_KEY) fail(500, 'CONFIG', 'Delivery codes are not configured. Ask the owner to approve this delivery from admin.');
     const sends = (rec?.sends || 0) + 1;
     if (sends > OTP_MAX_SENDS) fail(429, 'MAX_RESENDS', 'Code resend limit reached. Ask the store owner to approve this delivery.');
     const code = randomOtp6();
@@ -154,16 +156,13 @@ export function staffRoutes(api) {
       hash: await hmacHex(salt, code), salt, expiresAt: ctx.nowMs + OTP_TTL_MS, attempts: 0, lockedUntil: 0,
       sends, lastSentAt: ctx.nowMs, workerUid: a.uid, createdAt: rec?.createdAt || ctx.nowMs
     };
-    if (ctx.env.OTP_SEAL_KEY) newRec.sealed = await sealString(ctx.env.OTP_SEAL_KEY, code);
-    const fields = { arrivedAt: new Date(ctx.nowMs).toISOString(), 'deliveryOtp/sentAt': ctx.nowMs, 'deliveryOtp/sends': sends };
+    newRec.sealed = await sealString(ctx.env.OTP_SEAL_KEY, code);
+    const fields = { arrivedAt: new Date(ctx.nowMs).toISOString(), 'deliveryOtp/sentAt': ctx.nowMs, 'deliveryOtp/sends': sends, 'deliveryOtp/channel': 'app' };
     const paths = orderUpdate(ctx, key, order, fields, sends === 1 ? 'arrived' : 'otp_resent');
     paths[`deliveryOtps/${key}`] = newRec;
     await ctx.db.update(paths);
-    const sent = await ctx.sendOtp(order.customer.phone, code, 'delivery');
-    await ctx.db.put(`orders/${key}/deliveryOtp/channel`, sent.success ? sent.method : 'failed');
-    if (!sent.success) await ctx.alert('otp_send_failed', `Delivery code could not be sent for order #${order.id}. Customer can view it in the app; otherwise approve delivery from admin.`, { orderKey: key, orderId: order.id, workerUid: a.uid });
-    if (sends === 1) await ctx.notifyCustomer(order, 'arrived');
-    return json({ success: true, sent: sent.success, channel: sent.success ? sent.method : null, phoneMasked: maskPhone(order.customer.phone), expiresAt: newRec.expiresAt, sendsRemaining: OTP_MAX_SENDS - sends });
+    await ctx.notifyCustomer(order, 'arrived');
+    return json({ success: true, channel: 'app', phoneMasked: maskPhone(order.customer.phone), expiresAt: newRec.expiresAt, sendsRemaining: OTP_MAX_SENDS - sends });
   });
 
   api.post('/api/staff/order/complete', completeDelivery);

@@ -1,32 +1,73 @@
 // End-to-end API workflow tests against the Firebase emulators (real rules + real API code).
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { fresh, call, tok, db, lastCode, customerToken, cartBody, placeOrder, readyAtDoor, clockTick, CUSTOMER, CUSTOMER_B, getApp } from './helpers.mjs';
+import { fresh, call, tok, db, lastEmailCode, deliveryCode, customerToken, cartBody, placeOrder, readyAtDoor, clockTick, CUSTOMER, CUSTOMER_B, getApp } from './helpers.mjs';
 
 before(fresh);
 
 // ---------------- Customer login & ordering ----------------
-test('phone OTP login: send, wrong code, correct code, single use', async () => {
-  const s = await call('/api/auth/whatsapp/send-otp', { body: { phone: '9876511111' } });
-  assert.equal(s.status, 200);
-  assert.equal(s.data.devOtp, undefined, 'code must never be returned');
-  const code = lastCode('9876511111', 'login');
-  assert.match(code, /^\d{6}$/);
-  const bad = await call('/api/auth/whatsapp/verify-otp', { body: { phone: '9876511111', otp: code === '000000' ? '111111' : '000000' } });
-  assert.equal(bad.status, 400);
-  const ok = await call('/api/auth/whatsapp/verify-otp', { body: { phone: '9876511111', otp: code } });
-  assert.equal(ok.status, 200);
-  assert.ok(ok.data.customToken);
-  assert.match(ok.data.uid, /^usr_p_[0-9a-f]{20}$/);
-  const again = await call('/api/auth/whatsapp/verify-otp', { body: { phone: '9876511111', otp: code } });
-  assert.equal(again.status, 400, 'OTP is single-use');
+test('phone + PIN sign-up and sign-in: new number, wrong PIN, lockout', async () => {
+  const ph = '9876511111';
+  const c0 = await call('/api/auth/phone/check', { body: { phone: ph } });
+  assert.equal(c0.status, 200); assert.deepEqual([c0.data.hasAccount, c0.data.hasPin], [false, false]);
+  assert.equal((await call('/api/auth/phone/login', { body: { phone: ph, pin: '1234', name: 'Ravi' } })).data.code, 'WEAK_PIN');
+  assert.equal((await call('/api/auth/phone/login', { body: { phone: ph, pin: '4826' } })).data.code, 'NAME_REQUIRED', 'new accounts need a name');
+  const up = await call('/api/auth/phone/login', { body: { phone: ph, pin: '4826', name: 'Ravi Kumar' } });
+  assert.equal(up.status, 200); assert.ok(up.data.customToken); assert.equal(up.data.created, true);
+  assert.match(up.data.uid, /^usr_p_[0-9a-f]{20}$/);
+  const pinRec = await db.get(`customerPins/${up.data.uid}`);
+  assert.ok(pinRec.hash && pinRec.salt && !JSON.stringify(pinRec).includes('4826'), 'only a salted hash is stored');
+  assert.equal((await db.get(`users/${up.data.uid}/profile`)).name, 'Ravi Kumar');
+  const c1 = await call('/api/auth/phone/check', { body: { phone: ph } });
+  assert.deepEqual([c1.data.hasAccount, c1.data.hasPin], [true, true]);
+  const again = await call('/api/auth/phone/login', { body: { phone: ph, pin: '4826' } });
+  assert.equal(again.status, 200); assert.equal(again.data.created, false); assert.equal(again.data.uid, up.data.uid);
+  // the PIN cannot be overwritten by "signing up" again with a different PIN
+  let last;
+  for (let i = 0; i < 5; i++) last = await call('/api/auth/phone/login', { body: { phone: ph, pin: '7391', name: 'Attacker' } });
+  assert.equal(last.status, 423); assert.equal(last.data.code, 'PIN_LOCKED');
+  assert.equal((await call('/api/auth/phone/login', { body: { phone: ph, pin: '4826' } })).status, 423, 'even the right PIN waits while locked');
+  assert.equal((await db.get(`users/${up.data.uid}/profile`)).name, 'Ravi Kumar', 'profile not changed by failed attempts');
+  clockTick(16 * 60000);
+  assert.equal((await call('/api/auth/phone/login', { body: { phone: ph, pin: '4826' } })).status, 200, 'unlocks after 15 minutes');
 });
 
-test('hard-coded reviewer bypass numbers no longer work', async () => {
-  const s = await call('/api/auth/whatsapp/send-otp', { body: { phone: '9999999999' } });
-  assert.equal(s.status, 200);
-  const v = await call('/api/auth/whatsapp/verify-otp', { body: { phone: '9999999999', otp: '123456' } });
-  assert.notEqual(v.status, 200);
+test('existing customer without a PIN sets one; admin can reset it', async () => {
+  await db.remove('rateLimits');
+  const ph = '9876522222';
+  const r1 = await call('/api/auth/phone/login', { body: { phone: ph, pin: '5072', name: 'Old Customer' } });
+  assert.equal(r1.status, 200);
+  const uid = r1.data.uid;
+  await db.remove(`customerPins/${uid}`); // like a customer who signed up before PINs existed
+  const c = await call('/api/auth/phone/check', { body: { phone: ph } });
+  assert.deepEqual([c.data.hasAccount, c.data.hasPin], [true, false]);
+  const r2 = await call('/api/auth/phone/login', { body: { phone: ph, pin: '8163' } });
+  assert.equal(r2.status, 200); assert.equal(r2.data.uid, uid, 'same account, orders kept'); assert.equal(r2.data.created, false);
+  assert.equal((await db.get(`users/${uid}/profile`)).name, 'Old Customer');
+  // reset by owner only
+  assert.equal((await call('/api/admin/customer/reset-pin', { token: await tok('m_kiran'), body: { phone: ph, reason: 'forgot' } })).status, 403, 'manager cannot reset PINs');
+  assert.equal((await call('/api/admin/customer/reset-pin', { token: await tok('w_suresh'), body: { phone: ph, reason: 'forgot' } })).status, 403);
+  const rs = await call('/api/admin/customer/reset-pin', { token: await tok('owner_demo'), body: { phone: ph, reason: 'Customer called, forgot PIN' } });
+  assert.equal(rs.status, 200); assert.equal(rs.data.hadPin, true);
+  assert.equal(await db.get(`customerPins/${uid}`), null);
+  const audit = Object.values(await db.get('audit') || {});
+  assert.ok(audit.some(a => a.action === 'CUSTOMER_PIN_RESET'));
+});
+
+test('PIN sign-in tokens carry no phone claim; old WhatsApp code endpoints are gone', async () => {
+  for (const p of ['/api/auth/whatsapp/send-otp', '/api/auth/whatsapp/verify-otp', '/api/send-otp', '/api/verify-otp']) {
+    const r = await call(p, { body: { phone: '9876533333', otp: '123456' } });
+    assert.equal(r.status, 410, p); assert.equal(r.data.code, 'LOGIN_CHANGED');
+  }
+  for (const p of ['/api/order/confirm-otp', '/api/order/resend-confirmation-otp']) assert.equal((await call(p, { body: {} })).status, 404, p);
+  // customer PIN accounts must never be linked to a staff invite by phone number
+  await call('/api/admin/staff/save', { token: await tok('owner_demo'), body: { name: 'Phone Rider', email: 'phone.rider@example.com', phone: '9876544444', roleKey: 'delivery' } });
+  await db.remove('rateLimits');
+  const r = await call('/api/auth/phone/login', { body: { phone: '9876544444', pin: '6150', name: 'Someone' } });
+  const claims = JSON.parse(Buffer.from(r.data.customToken.split('.')[1], 'base64url').toString());
+  assert.equal(claims.claims?.ssPhone, undefined); assert.equal(claims.claims?.phone_number, undefined);
+  const v = await call('/api/worker/verify-staff', { token: await tok(r.data.uid, claims.claims || {}), body: {} });
+  assert.equal(v.status, 403, 'a PIN sign-in cannot claim a staff invite');
 });
 
 test('ordering requires sign-in', async () => {
@@ -110,19 +151,14 @@ test('minimum order and service area validation', async () => {
   assert.equal(f.status, 400); assert.equal(f.data.code, 'PIN_NOT_SERVICED');
 });
 
-test('unverified delivery phone needs order confirmation OTP', async () => {
+test('orders from any signed-in account go straight to the store (no confirmation code)', async () => {
+  await db.remove('rateLimits');
   const t = await tok('usr_google_x', { email: 'x@example.com' });
   const r = await call('/api/create-order', { token: t, body: cartBody({}) });
   assert.equal(r.status, 200);
-  assert.equal(r.data.pendingConfirmation, true);
-  assert.equal(await db.get(`orderPool/${r.data.pushKey}`), null, 'unconfirmed orders are not visible to workers');
-  const code = lastCode(CUSTOMER.phone, 'order');
-  const bad = await call('/api/order/confirm-otp', { token: t, body: { pushKey: r.data.pushKey, otp: code === '123123' ? '321321' : '123123' } });
-  assert.equal(bad.status, 400);
-  const other = await call('/api/order/confirm-otp', { token: await customerToken(CUSTOMER_B), body: { pushKey: r.data.pushKey, otp: code } });
-  assert.equal(other.status, 404, 'another customer cannot confirm');
-  const ok = await call('/api/order/confirm-otp', { token: t, body: { pushKey: r.data.pushKey, otp: code } });
-  assert.equal(ok.status, 200);
+  assert.equal(r.data.pendingConfirmation, false);
+  assert.equal(r.data.status, 'placed');
+  assert.ok(await db.get(`orderPool/${r.data.pushKey}`), 'visible to workers right away');
   assert.equal((await db.get(`orders/${r.data.pushKey}`)).status, 'placed');
 });
 
@@ -180,7 +216,8 @@ test('cannot complete delivery without arrival + OTP; OTP is never revealed to w
   assert.equal(noArrive.data.code, 'NOT_ARRIVED');
   const r = await call('/api/staff/order/reached', { token: t, body: { pushKey: o.pushKey } });
   assert.equal(r.status, 200);
-  assert.equal(JSON.stringify(r.data).includes(lastCode(CUSTOMER.phone, 'delivery')), false, 'code not in worker response');
+  assert.equal(r.data.channel, 'app');
+  assert.equal(JSON.stringify(r.data).includes(await deliveryCode(o.pushKey)), false, 'code not in worker response');
   const rec = await db.get(`deliveryOtps/${o.pushKey}`);
   assert.ok(rec.hash && rec.salt && !rec.code, 'only a hash is stored');
   // Worker cannot read the OTP node through the database either
@@ -193,7 +230,7 @@ test('cannot complete delivery without arrival + OTP; OTP is never revealed to w
 
 test('wrong OTP attempts lock verification and alert the owner', async () => {
   const o = await readyAtDoor('w_suresh');
-  const code = lastCode(CUSTOMER.phone, 'delivery');
+  const code = await deliveryCode(o.pushKey);
   const wrong = code === '000001' ? '000002' : '000001';
   let last;
   for (let i = 0; i < 5; i++) last = await call('/api/staff/order/complete', { token: o.token, body: { pushKey: o.pushKey, otp: wrong, payment: { method: 'cash', cashAmount: o.total } } });
@@ -205,14 +242,14 @@ test('wrong OTP attempts lock verification and alert the owner', async () => {
   // after lock expiry, resend and deliver
   clockTick(16 * 60000);
   assert.equal((await call('/api/staff/order/reached', { token: o.token, body: { pushKey: o.pushKey } })).status, 200);
-  const fresh = lastCode(CUSTOMER.phone, 'delivery');
+  const fresh = await deliveryCode(o.pushKey);
   const done = await call('/api/staff/order/complete', { token: o.token, body: { pushKey: o.pushKey, otp: fresh, payment: { method: 'cash', cashAmount: o.total } } });
   assert.equal(done.status, 200);
 });
 
 test('expired OTP is refused', async () => {
   const o = await readyAtDoor('w_suresh');
-  const code = lastCode(CUSTOMER.phone, 'delivery');
+  const code = await deliveryCode(o.pushKey);
   clockTick(16 * 60000);
   const r = await call('/api/staff/order/complete', { token: o.token, body: { pushKey: o.pushKey, otp: code, payment: { method: 'cash', cashAmount: o.total } } });
   assert.equal(r.data.code, 'OTP_EXPIRED');
@@ -222,12 +259,12 @@ test('another worker cannot complete or trigger OTP on my order', async () => {
   const o = await readyAtDoor('w_suresh');
   const other = await tok('w_ravi');
   assert.equal((await call('/api/staff/order/reached', { token: other, body: { pushKey: o.pushKey } })).status, 403);
-  assert.equal((await call('/api/staff/order/complete', { token: other, body: { pushKey: o.pushKey, otp: lastCode(CUSTOMER.phone, 'delivery'), payment: { method: 'cash', cashAmount: o.total } } })).status, 403);
+  assert.equal((await call('/api/staff/order/complete', { token: other, body: { pushKey: o.pushKey, otp: await deliveryCode(o.pushKey), payment: { method: 'cash', cashAmount: o.total } } })).status, 403);
 });
 
 test('cash delivery records one immutable ledger entry; retries do not double count', async () => {
   const o = await readyAtDoor('w_suresh');
-  const code = lastCode(CUSTOMER.phone, 'delivery');
+  const code = await deliveryCode(o.pushKey);
   const mism = await call('/api/staff/order/complete', { token: o.token, body: { pushKey: o.pushKey, otp: code, payment: { method: 'cash', cashAmount: o.total - 10 } } });
   assert.equal(mism.data.code, 'AMOUNT_MISMATCH', 'short collection needs a reason (and does not burn an OTP attempt)');
   const under = await call('/api/staff/order/complete', { token: o.token, body: { pushKey: o.pushKey, otp: code, payment: { method: 'cash', cashAmount: o.total, cashTendered: o.total - 1 } } });
@@ -252,21 +289,21 @@ test('cash delivery records one immutable ledger entry; retries do not double co
 
 test('UPI reference is optional, must look valid when given, and cannot be reused', async () => {
   const o1 = await readyAtDoor('w_suresh');
-  const c1 = lastCode(CUSTOMER.phone, 'delivery');
+  const c1 = await deliveryCode(o1.pushKey);
   const badRef = await call('/api/staff/order/complete', { token: o1.token, body: { pushKey: o1.pushKey, otp: c1, payment: { method: 'upi', upiAmount: o1.total, upiRef: 'AB12' } } });
   assert.equal(badRef.data.code, 'INVALID_UPI_REF');
   const ok = await call('/api/staff/order/complete', { token: o1.token, body: { pushKey: o1.pushKey, otp: c1, payment: { method: 'upi', upiAmount: o1.total, upiRef: '4321 9876 5555' } } });
   assert.equal(ok.status, 200);
   assert.equal(ok.data.collection.upiRef, '432198765555');
   const o2 = await readyAtDoor('w_ravi');
-  const c2 = lastCode(CUSTOMER.phone, 'delivery');
+  const c2 = await deliveryCode(o2.pushKey);
   const dup = await call('/api/staff/order/complete', { token: o2.token, body: { pushKey: o2.pushKey, otp: c2, payment: { method: 'upi', upiAmount: o2.total, upiRef: '432198765555' } } });
   assert.equal(dup.status, 409); assert.equal(dup.data.code, 'DUPLICATE_UPI_REF');
   const split = await call('/api/staff/order/complete', { token: o2.token, body: { pushKey: o2.pushKey, otp: c2, payment: { method: 'split', cashAmount: 50, upiAmount: o2.total - 50, upiRef: 'T2412ABCD99' } } });
   assert.equal(split.status, 200);
   assert.equal(split.data.collection.cash, 50);
   const o3 = await readyAtDoor('w_ravi');
-  const noRef = await call('/api/staff/order/complete', { token: o3.token, body: { pushKey: o3.pushKey, otp: lastCode(CUSTOMER.phone, 'delivery'), payment: { method: 'upi', upiAmount: o3.total } } });
+  const noRef = await call('/api/staff/order/complete', { token: o3.token, body: { pushKey: o3.pushKey, otp: await deliveryCode(o3.pushKey), payment: { method: 'upi', upiAmount: o3.total } } });
   assert.equal(noRef.status, 200, 'UPI without a reference is accepted');
   assert.equal(noRef.data.collection.upiRef, null);
   assert.equal(noRef.data.collection.upiStatus, 'pending', 'still waits for the owner to check it');
@@ -347,7 +384,9 @@ test('customer can view their own delivery code only; worker cannot', async () =
   const o = await readyAtDoor('w_suresh');
   const mine = await call('/api/order/delivery-code', { token: await customerToken(), body: { pushKey: o.pushKey } });
   assert.equal(mine.status, 200);
-  assert.equal(mine.data.code, lastCode(CUSTOMER.phone, 'delivery'));
+  assert.match(mine.data.code, /^\d{6}$/);
+  const rec = await db.get(`deliveryOtps/${o.pushKey}`);
+  assert.ok(rec.sealed && !JSON.stringify(rec).includes(mine.data.code), 'stored sealed, never in plain text');
   assert.equal((await call('/api/order/delivery-code', { token: o.token, body: { pushKey: o.pushKey } })).status, 403);
   assert.equal((await call('/api/order/delivery-code', { token: await customerToken(CUSTOMER_B), body: { pushKey: o.pushKey } })).status, 403);
 });
@@ -360,19 +399,27 @@ test('admin assignment respects roles; staff management blocks privilege escalat
   assert.equal((await db.get(`orders/${o.pushKey}`)).claimedByUid, 'w_ravi');
   assert.equal((await call('/api/admin/order/assign', { token: await tok('w_suresh'), body: { pushKey: o.pushKey, staffUid: 'w_suresh' } })).status, 403);
   const mgr = await tok('m_kiran');
-  assert.equal((await call('/api/admin/staff/save', { token: mgr, body: { name: 'X', phone: '9000000011', roleKey: 'delivery' } })).status, 403, 'manager cannot manage staff');
-  const adm = await call('/api/admin/staff/save', { token: owner, body: { name: 'New Admin', phone: '9000000012', roleKey: 'admin' } });
+  assert.equal((await call('/api/admin/staff/save', { token: mgr, body: { name: 'X', email: 'x@example.com', roleKey: 'delivery' } })).status, 403, 'manager cannot manage staff');
+  assert.equal((await call('/api/admin/staff/save', { token: owner, body: { name: 'No Email', phone: '9000000011', roleKey: 'delivery' } })).data.code, 'EMAIL_REQUIRED');
+  const adm = await call('/api/admin/staff/save', { token: owner, body: { name: 'New Admin', email: 'new.admin@example.com', roleKey: 'admin' } });
   assert.equal(adm.status, 200);
-  const w = await call('/api/admin/staff/save', { token: owner, body: { name: 'New Rider', phone: '9000000013', roleKey: 'delivery' } });
+  const w = await call('/api/admin/staff/save', { token: owner, body: { name: 'New Rider', email: 'rider13@example.com', phone: '9000000013', roleKey: 'delivery' } });
   assert.equal(w.status, 200);
-  // New rider signs in with phone OTP -> invite gets linked
-  const riderUid = 'usr_p_rider13';
-  const v = await call('/api/worker/verify-staff', { token: await tok(riderUid, { ssPhone: '+919000000013' }), body: {} });
+  // New rider signs in with an email code -> invite gets linked
+  await db.remove('rateLimits');
+  assert.equal((await call('/api/send-email-otp', { body: { email: 'rider13@example.com' } })).status, 200);
+  const ev = await call('/api/verify-email-otp', { body: { email: 'rider13@example.com', otp: lastEmailCode('rider13@example.com') } });
+  assert.equal(ev.status, 200);
+  const riderUid = ev.data.uid;
+  const v = await call('/api/worker/verify-staff', { token: await tok(riderUid), body: {} });
   assert.equal(v.status, 200); assert.equal(v.data.role, 'delivery');
   assert.equal((await db.get(`staff/${riderUid}`)).roleKey, 'delivery');
-  // A second account with the same phone cannot reuse the invite
-  const v2 = await call('/api/worker/verify-staff', { token: await tok('usr_p_other13', { ssPhone: '+919000000013' }), body: {} });
-  assert.equal(v2.status, 403);
+  // A second account with the same email cannot reuse the invite, and a phone-only token links nothing
+  await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/projects/demo-srisai/accounts', { method: 'POST', headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' }, body: JSON.stringify({ localId: 'usr_other13', email: 'rider13.other@example.com', emailVerified: true }) });
+  const v2 = await call('/api/worker/verify-staff', { token: await tok('usr_other13'), body: {} });
+  assert.equal(v2.status, 403, 'a different email cannot use the invite');
+  const v3 = await call('/api/worker/verify-staff', { token: await tok('usr_p_other13', { ssPhone: '+919000000013' }), body: {} });
+  assert.equal(v3.status, 403);
 });
 
 test('reports export CSV without customer phone numbers or addresses', async () => {
@@ -401,13 +448,12 @@ test('account deletion blocked with active order, then allowed', async () => {
   assert.equal((await db.get(`orders/${o.data.pushKey}`)).customerAccountDeleted, true);
 });
 
-test('scheduled job expires unconfirmed orders', async () => {
-  const t = await tok('usr_google_y', { email: 'y@example.com' });
-  const r = await call('/api/create-order', { token: t, body: cartBody() });
-  assert.equal(r.data.pendingConfirmation, true);
+test('scheduled job still expires old unconfirmed orders left from before the update', async () => {
+  const o = await placeOrder();
+  await db.update({ [`orders/${o.pushKey}/status`]: 'pending_confirmation', [`orderPool/${o.pushKey}`]: null });
   clockTick(20 * 60000);
   await getApp().scheduled();
-  assert.equal((await db.get(`orders/${r.data.pushKey}`)).status, 'expired');
+  assert.equal((await db.get(`orders/${o.pushKey}`)).status, 'expired');
 });
 
 test('internal errors are not leaked; unknown routes 404', async () => {

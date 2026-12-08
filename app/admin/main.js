@@ -5,6 +5,7 @@ import { auth, db, signOut, ref, onValue, get, query, orderByChild, equalTo, lim
 import { startAt } from 'firebase/database';
 import { api, $, $$, esc, rupees, h, toast, sheet, confirmDialog, busy, watchNetwork, debounce, istToday, fmtDateTime, timeAgo, itemsOf, orderMs, STATUS_LABEL, downloadBlob } from '../shared/core.js';
 import { staffSession } from '../shared/staff-login.js';
+import { installTactile } from '../shared/tactile.js';
 
 const A = { me: null, view: 'dashboard', orders: new Map(), staff: {}, settings: {}, products: {}, categories: {}, alerts: [], range: { key: 'today', from: istToday(), to: istToday() }, orderFilter: 'active', orderQ: '', historyDays: 3 };
 const ACTIVE = ['pending_confirmation', 'placed', 'accepted', 'packing', 'packed', 'out_for_delivery'];
@@ -26,6 +27,7 @@ const NAV = [
 ];
 
 async function start() {
+  installTactile();
   const { staff } = await staffSession({ title: 'Sri Sai Admin', subtitle: 'Store management' });
   A.me = staff;
   if (!NAV.some(n => n[3]())) {
@@ -239,7 +241,7 @@ function renderOrderSheet() {
 }
 function overrideDelivery(o) {
   const due = Number(o.amountDue ?? o.total) || 0;
-  const s = sheet({ title: `Approve delivery #${o.id} without code`, body: `<div class="notice notice-warn">Use only when the customer could not receive or read the code and you have confirmed delivery yourself (e.g. phone call with the customer). This is recorded in the audit log with your name.</div>
+  const s = sheet({ title: `Approve delivery #${o.id} without code`, body: `<div class="notice notice-warn">Use only when the customer could not open the app to see the code and you have confirmed delivery yourself (e.g. phone call with the customer). This is recorded in the audit log with your name.</div>
     <label class="field mt"><span>How did you confirm the delivery? (min 10 characters)</span><textarea id="ovR" maxlength="300"></textarea></label>
     <div class="form-grid"><label class="field"><span>Payment method</span><select id="ovM"><option value="cash">Cash</option><option value="upi">UPI</option><option value="split">Cash + UPI</option></select></label><label class="field"><span>Cash (₹)</span><input id="ovC" inputmode="decimal" value="${due}"></label><label class="field"><span>UPI (₹)</span><input id="ovU" inputmode="decimal" value="0"></label><label class="field"><span>UPI reference (optional)</span><input id="ovRef" maxlength="35"></label><label class="field full"><span>Difference reason (if amount differs)</span><input id="ovD" maxlength="200"></label></div>
     <button class="btn btn-accent btn-lg btn-block" id="ovGo">Approve & record payment</button>` });
@@ -479,7 +481,7 @@ function staffView(body) {
   const list = Object.entries(A.staff).filter(([k, s]) => s && !(k.startsWith('staff_inv_') && s.linkedUid)).map(([k, s]) => ({ ...s, uid: k })).sort((a, b) => (b.active === true) - (a.active === true) || String(a.name).localeCompare(String(b.name)));
   body.innerHTML = `<div class="toolbar">${can('staff.manage') ? '<button class="btn btn-primary btn-sm" id="sNew">＋ Add staff</button>' : ''}${can('orders.manage') ? '<button class="btn btn-ghost btn-sm" id="sMsg">💬 Message workers</button>' : ''}</div>
     <div class="panel"><div class="table-wrap"><table class="tbl"><thead><tr><th>Name</th><th>Role</th><th>Login</th><th>Shift</th><th>Status</th><th></th></tr></thead><tbody>${list.map(s => `<tr><td><b>${esc(s.name)}</b>${s.uid.startsWith('staff_inv_') ? ' <span class="badge b-amber">invited — not signed in yet</span>' : ''}</td><td>${esc((ROLE_OPTS.find(r => r[0] === s.roleKey) || [, s.role || 'Delivery worker'])[1])}</td><td class="small">${esc(s.phone || '')}${s.phone && s.email ? '<br>' : ''}${esc(s.email || '')}</td><td>${s.shift?.status === 'online' ? `<span class="badge b-green">Online · ${esc(timeAgo(s.shift.since))}</span>` : '<span class="badge b-gray">Offline</span>'}</td><td>${s.active ? '<span class="badge b-green">Active</span>' : '<span class="badge b-red">Disabled</span>'}</td><td>${can('staff.manage') && s.uid !== A.me.uid ? `<button class="btn btn-ghost btn-sm" data-se="${esc(s.uid)}">Edit</button> <button class="btn btn-ghost btn-sm" data-sa="${esc(s.uid)}" data-on="${s.active ? '0' : '1'}">${s.active ? 'Disable' : 'Enable'}</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">No staff yet.</td></tr>'}</tbody></table></div></div>
-    <p class="tiny muted mt">Staff sign in at /worker with the phone number (WhatsApp/SMS code) or email you enter here. Disabling a staff member blocks their access immediately. Roles: Delivery worker (pack + deliver + collect), Packing staff (pack only), Cashier (finance), Manager (orders, products, reports), Admin (everything except owner settings).</p>`;
+    <p class="tiny muted mt">Staff sign in at /worker with the email you enter here (Google sign-in or a 6-digit code sent to that email). Disabling a staff member blocks their access immediately. Roles: Delivery worker (pack + deliver + collect), Packing staff (pack only), Cashier (finance), Manager (orders, products, reports), Admin (everything except owner settings).</p>`;
   body.querySelector('#sNew')?.addEventListener('click', () => editStaff(null));
   body.querySelector('#sMsg')?.addEventListener('click', messageWorkers);
   body.querySelectorAll('[data-se]').forEach(b => b.onclick = () => editStaff(b.dataset.se));
@@ -488,7 +490,7 @@ function staffView(body) {
 function editStaff(uid) {
   const s0 = uid ? A.staff[uid] : { active: true, roleKey: 'delivery' };
   const roles = ROLE_OPTS.filter(r => r[0] !== 'admin' || A.me.role === 'owner');
-  const s = sheet({ title: uid ? 'Edit staff' : 'Add staff', body: `<label class="field"><span>Name</span><input id="stN" maxlength="60" value="${esc(s0.name || '')}"></label><label class="field"><span>Mobile number (for WhatsApp/SMS login)</span><input id="stP" inputmode="numeric" maxlength="10" value="${esc(String(s0.phone || '').replace(/^\+?91/, ''))}"></label><label class="field"><span>Email (optional, for email or Google login)</span><input id="stE" type="email" value="${esc(s0.email || '')}"></label><label class="field"><span>Role</span><select id="stR">${roles.map(([k, l]) => `<option value="${k}" ${(s0.roleKey || 'delivery') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label><label class="row gap mb"><input type="checkbox" id="stA" ${s0.active !== false ? 'checked' : ''}> Active</label><button class="btn btn-primary btn-lg btn-block" id="stGo">Save</button>` });
+  const s = sheet({ title: uid ? 'Edit staff' : 'Add staff', body: `<label class="field"><span>Name</span><input id="stN" maxlength="60" value="${esc(s0.name || '')}"></label><label class="field"><span>Email (required — used for Google or email-code sign-in)</span><input id="stE" type="email" autocomplete="off" value="${esc(s0.email || '')}"></label><label class="field"><span>Mobile number (optional, for calls)</span><input id="stP" inputmode="numeric" maxlength="10" value="${esc(String(s0.phone || '').replace(/^\+?91/, ''))}"></label><label class="field"><span>Role</span><select id="stR">${roles.map(([k, l]) => `<option value="${k}" ${(s0.roleKey || 'delivery') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label><label class="row gap mb"><input type="checkbox" id="stA" ${s0.active !== false ? 'checked' : ''}> Active</label><button class="btn btn-primary btn-lg btn-block" id="stGo">Save</button>` });
   s.body.querySelector('#stGo').onclick = (e) => busy(e.currentTarget, async () => {
     const v = (x) => s.body.querySelector(x).value.trim();
     try { await api('/api/admin/staff/save', { body: { uid: uid || undefined, name: v('#stN'), phone: v('#stP'), email: v('#stE'), roleKey: v('#stR'), active: s.body.querySelector('#stA').checked } }); toast('Saved', 'ok'); s.close(); } catch (err) { toast(err.message, 'error', 6000); }
@@ -508,7 +510,6 @@ function settingsView(body) {
       <div class="form-grid"><label class="field"><span>Delivery fee (₹)</span><input name="deliveryFee" inputmode="decimal" value="${esc(S.deliveryFee ?? 25)}"></label><label class="field"><span>Free delivery above (₹)</span><input name="freeDeliveryThreshold" inputmode="decimal" value="${esc(S.freeDeliveryThreshold ?? 299)}"></label>
       <label class="field"><span>Minimum order (₹)</span><input name="minOrderValue" inputmode="decimal" value="${esc(S.minOrderValue ?? 0)}"></label><label class="field"><span>Max active orders per worker</span><input name="maxActiveOrdersPerWorker" inputmode="numeric" value="${esc(S.maxActiveOrdersPerWorker ?? 3)}"></label></div>
       <label class="field"><span>Delivery PIN codes (comma separated)</span><input name="servicePins" value="${esc((S.servicePins || ['515001', '515002', '515003', '515004', '515005']).join(', '))}"></label>
-      <label class="field"><span>Customer confirmation code for new orders</span><select name="orderConfirmationOtp"><option value="unverified">Only when the delivery phone differs from the login phone (recommended)</option><option value="all">Every order</option><option value="off">Never</option></select></label>
     </div></div>
     <div class="panel"><div class="panel-h"><h3>Store hours (IST)</h3></div><div class="panel-b">
       <label class="field"><span>Mode</span><select name="hoursMode"><option value="auto">Automatic (use times below)</option><option value="force_open">Always open</option><option value="force_closed">Closed now</option></select></label>
@@ -526,10 +527,26 @@ function settingsView(body) {
       <label class="field"><span>WhatsApp number (with 91)</span><input name="whatsappNumber" inputmode="numeric" maxlength="12" value="${esc(S.whatsappNumber || '')}"></label>
       ${can('orders.manage') ? '<button type="button" class="btn btn-ghost btn-sm" id="offerBtn">📣 Send offer notification…</button>' : ''}
     </div></div>
+    ${isOwnerOrAdmin() ? `<div class="panel"><div class="panel-h"><h3>Customer sign-in help</h3></div><div class="panel-b">
+      <p class="hint" style="margin-top:0">Customers sign in with their mobile number and a 4-digit PIN. If a customer forgets their PIN, reset it here <b>after confirming it is really them</b> (for example, call them back on that number). They then create a new PIN at their next sign-in. Their orders and addresses are kept.</p>
+      <div class="form-grid"><label class="field"><span>Customer mobile number</span><input id="rpPhone" inputmode="numeric" maxlength="10" autocomplete="off"></label><label class="field"><span>Reason (for the audit log)</span><input id="rpWhy" maxlength="200" placeholder="Customer called, forgot PIN"></label></div>
+      <button type="button" class="btn btn-ghost btn-sm" id="rpGo">Reset PIN</button>
+    </div></div>` : ''}
     <div class="full" style="grid-column:1/-1"><button class="btn btn-primary btn-lg" id="setSave" type="submit">Save settings</button></div></form>`;
   const F = body.querySelector('#setForm');
-  F.orderConfirmationOtp.value = S.orderConfirmationOtp || 'unverified';
   F.hoursMode.value = sh.mode || 'auto';
+  body.querySelector('#rpGo')?.addEventListener('click', async (ev) => {
+    const btn = ev.currentTarget;
+    const ph = body.querySelector('#rpPhone').value.replace(/\D/g, '').slice(-10);
+    const why = body.querySelector('#rpWhy').value.trim();
+    if (!/^[6-9]\d{9}$/.test(ph)) { toast('Enter the customer\'s 10-digit mobile number', 'warn'); return; }
+    if (why.length < 3) { toast('Enter a short reason for the audit log', 'warn'); return; }
+    if (!(await confirmDialog(`Reset the sign-in PIN for ${ph}? The next person to sign in with this number will set a new PIN, so only do this after confirming it is the customer.`, { danger: true, okText: 'Reset PIN' }))) return;
+    busy(btn, async () => {
+      try { const r = await api('/api/admin/customer/reset-pin', { body: { phone: ph, reason: why } }); toast(r.hadPin ? 'PIN reset. The customer can set a new PIN at sign-in.' : 'This number had no PIN set. Nothing to reset.', 'ok', 6000); body.querySelector('#rpPhone').value = ''; body.querySelector('#rpWhy').value = ''; }
+      catch (e) { toast(e.message, 'error', 6000); }
+    });
+  });
   F.onsubmit = (e) => { e.preventDefault(); busy($('#setSave'), async () => {
     const n = (k) => Number(F[k].value);
     const pins = F.servicePins.value.split(/[,\s]+/).map(x => x.trim()).filter(x => /^5\d{5}$/.test(x));
@@ -537,7 +554,7 @@ function settingsView(body) {
     if (upi && !/^[\w.\-]{2,64}@[a-zA-Z]{2,64}$/.test(upi)) return toast('UPI ID looks invalid (example: name@okaxis).', 'warn');
     if ([n('deliveryFee'), n('freeDeliveryThreshold'), n('minOrderValue')].some(x => !Number.isFinite(x) || x < 0)) return toast('Amounts must be zero or more.', 'warn');
     if (!pins.length) return toast('Enter at least one 6-digit PIN code.', 'warn');
-    const upd = { deliveryFee: n('deliveryFee'), freeDeliveryThreshold: n('freeDeliveryThreshold'), minOrderValue: n('minOrderValue'), maxActiveOrdersPerWorker: Math.max(1, Math.min(10, Math.floor(n('maxActiveOrdersPerWorker')) || 3)), servicePins: pins, orderConfirmationOtp: F.orderConfirmationOtp.value, acceptingOrders: F.acceptingOrders.checked, storeHours: { mode: F.hoursMode.value, open: F.open.value || '07:00', close: F.close.value || '21:00' }, merchantUpiId: upi, merchantUpiName: F.merchantUpiName.value.trim().slice(0, 40), announcement: F.announcement.value.trim().slice(0, 200), announcementTe: F.announcementTe.value.trim().slice(0, 200), whatsappNumber: F.whatsappNumber.value.replace(/\D/g, '').slice(0, 12), updatedAt: new Date().toISOString(), updatedBy: A.me.name };
+    const upd = { deliveryFee: n('deliveryFee'), freeDeliveryThreshold: n('freeDeliveryThreshold'), minOrderValue: n('minOrderValue'), maxActiveOrdersPerWorker: Math.max(1, Math.min(10, Math.floor(n('maxActiveOrdersPerWorker')) || 3)), servicePins: pins, acceptingOrders: F.acceptingOrders.checked, storeHours: { mode: F.hoursMode.value, open: F.open.value || '07:00', close: F.close.value || '21:00' }, merchantUpiId: upi, merchantUpiName: F.merchantUpiName.value.trim().slice(0, 40), announcement: F.announcement.value.trim().slice(0, 200), announcementTe: F.announcementTe.value.trim().slice(0, 200), whatsappNumber: F.whatsappNumber.value.replace(/\D/g, '').slice(0, 12), updatedAt: new Date().toISOString(), updatedBy: A.me.name };
     try { await update(ref(db, 'settings'), upd); toast('Settings saved', 'ok'); } catch (err) { toast(err.message, 'error', 6000); }
   }); };
   body.querySelector('#offerBtn')?.addEventListener('click', () => {

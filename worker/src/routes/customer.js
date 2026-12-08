@@ -1,6 +1,6 @@
 // Customer-facing endpoints: catalog, COD order placement, confirmation, cancellation, delivery code, account.
 import { json } from '../app.js';
-import { fail, cleanText, phone10, money, newId, humanOrderId, isSafeKey, requireKey, randomOtp6, randomHex, hmacHex, constantTimeEqual, maskPhone, openString } from '../lib/util.js';
+import { fail, cleanText, phone10, money, newId, humanOrderId, isSafeKey, requireKey, randomHex, openString } from '../lib/util.js';
 import { orderUpdate, loadOrder, restoreStock, CUSTOMER_CANCELLABLE, FINAL_STATUSES, poolEntry } from '../lib/orders.js';
 import { rateLimit } from '../lib/ratelimit.js';
 
@@ -45,8 +45,6 @@ export function customerRoutes(api) {
   }, { skipAppCheck: true });
 
   api.post('/api/create-order', createOrder);
-  api.post('/api/order/confirm-otp', confirmOrderOtp);
-  api.post('/api/order/resend-confirmation-otp', resendConfirmationOtp);
   api.post('/api/order/cancel-unconfirmed', cancelUnconfirmed);
   api.post('/api/cancel-order', cancelOrder);
   api.post('/api/order/delivery-code', viewDeliveryCode);
@@ -162,92 +160,28 @@ async function createOrder(ctx) {
     throw e;
   }
 
-  // ---- Verification policy ----
-  const mode = String(settings.orderConfirmationOtp || 'unverified').toLowerCase();
-  const tokenPhone = phone10(u.phone);
-  const requireOtp = mode === 'off' ? false : (mode === 'unverified' ? tokenPhone !== customer.phone : true);
-
   const pushKey = `ord_${ctx.nowMs}_${randomHex(3)}`;
   const nowIso = new Date(ctx.nowMs).toISOString();
   const order = {
     id: humanOrderId(ctx.nowMs), uid: u.uid, userEmail: u.email || '', customer, items,
     subtotal, mrpTotal: money(mrpTotal), savings: money(mrpTotal - subtotal), deliveryFee, total, amountDue: total,
     paymentMethod: 'cod', paymentStatus: 'cod_pending', paymentOptions: ['cash', 'upi'],
-    status: requireOtp ? 'pending_confirmation' : 'placed', requestId, source: cleanText(b.source, 10) || 'web',
+    status: 'placed', requestId, source: cleanText(b.source, 10) || 'web',
     createdAt: nowIso, createdAtMs: ctx.nowMs, updatedAt: nowIso, timeline: { created: ctx.nowMs }
   };
-  if (!requireOtp) order.timeline.placed = ctx.nowMs;
+  order.timeline.placed = ctx.nowMs;
   const paths = {
     [`orders/${pushKey}`]: order,
     [reqPath]: { state: 'created', pushKey, at: ctx.nowMs },
-    [`orderPool/${pushKey}`]: requireOtp ? null : poolEntry(order, pushKey)
+    [`orderPool/${pushKey}`]: poolEntry(order, pushKey)
   };
 
-  let otpDelivery = null;
-  if (requireOtp) {
-    const code = randomOtp6();
-    const salt = randomHex(16);
-    paths[`orderConfirmationOtps/${pushKey}`] = { uid: u.uid, phone: customer.phone, hash: await hmacHex(salt, code), salt, expiresAt: ctx.nowMs + 10 * 60000, attempts: 0, resends: 0, lastSentAt: ctx.nowMs };
-    order.confirmation = { status: 'pending', expiresAt: new Date(ctx.nowMs + 10 * 60000).toISOString() };
-    await ctx.db.update(paths);
-    const sent = await ctx.sendOtp(customer.phone, code, 'order');
-    otpDelivery = sent.success ? 'sent' : 'failed';
-  } else {
-    await ctx.db.update(paths);
-    await ctx.notifyCustomer(order, 'placed');
-  }
-
-  return json({
-    success: true, orderId: order.id, pushKey, total, subtotal, deliveryFee, status: order.status,
-    pendingConfirmation: requireOtp, phoneMasked: maskPhone(customer.phone), otpDelivery,
-    expiresAt: order.confirmation?.expiresAt || null
-  });
-}
-
-async function confirmOrderOtp(ctx) {
-  const u = ctx.requireUser();
-  const key = requireKey(ctx.body.pushKey, 'order');
-  const otp = String(ctx.body.otp || '').trim();
-  if (!/^\d{6}$/.test(otp)) fail(400, 'INVALID_FORMAT', 'Please enter the 6-digit code.');
-  const rec = await ctx.db.get(`orderConfirmationOtps/${key}`);
-  if (!rec || rec.uid !== u.uid) fail(404, 'NOT_FOUND', 'This confirmation has expired. Please check My Orders.');
-  if (ctx.nowMs > rec.expiresAt) fail(400, 'EXPIRED', 'The code has expired. Tap Resend to get a new code.');
-  if ((rec.attempts || 0) >= 5) fail(429, 'LOCKED', 'Too many wrong attempts. Tap Resend to get a new code.');
-  const ok = constantTimeEqual(await hmacHex(rec.salt, otp), rec.hash);
-  if (!ok) {
-    const n = (rec.attempts || 0) + 1;
-    await ctx.db.put(`orderConfirmationOtps/${key}/attempts`, n);
-    fail(400, 'INVALID_OTP', n >= 5 ? 'Too many wrong attempts. Tap Resend to get a new code.' : `Incorrect code. ${5 - n} attempt(s) left.`);
-  }
-  const order = await loadOrder(ctx, key);
-  if (order.status !== 'pending_confirmation') return json({ success: true, orderId: order.id, status: order.status });
-  const paths = orderUpdate(ctx, key, order, { status: 'placed', 'confirmation/status': 'confirmed', 'confirmation/confirmedAt': new Date(ctx.nowMs).toISOString() }, 'confirmed_by_customer');
-  paths[`orderConfirmationOtps/${key}`] = null;
   await ctx.db.update(paths);
   await ctx.notifyCustomer(order, 'placed');
-  return json({ success: true, confirmed: true, orderId: order.id, pushKey: key, total: order.total });
+  return json({ success: true, orderId: order.id, pushKey, total, subtotal, deliveryFee, status: order.status, pendingConfirmation: false });
 }
 
-async function resendConfirmationOtp(ctx) {
-  const u = ctx.requireUser();
-  const key = requireKey(ctx.body.pushKey, 'order');
-  const rec = await ctx.db.get(`orderConfirmationOtps/${key}`);
-  if (!rec || rec.uid !== u.uid) fail(404, 'NOT_FOUND', 'This confirmation has expired. Please place the order again.');
-  if (ctx.nowMs - (rec.lastSentAt || 0) < 30000) fail(429, 'RATE_LIMITED', `Please wait ${Math.ceil((30000 - (ctx.nowMs - rec.lastSentAt)) / 1000)} seconds before resending.`);
-  if ((rec.resends || 0) >= 3) fail(429, 'MAX_RESENDS', 'Resend limit reached. Please call the store.');
-  const code = randomOtp6();
-  const salt = randomHex(16);
-  const expiresAt = ctx.nowMs + 10 * 60000;
-  await ctx.db.update({
-    [`orderConfirmationOtps/${key}/hash`]: await hmacHex(salt, code), [`orderConfirmationOtps/${key}/salt`]: salt,
-    [`orderConfirmationOtps/${key}/attempts`]: 0, [`orderConfirmationOtps/${key}/resends`]: (rec.resends || 0) + 1,
-    [`orderConfirmationOtps/${key}/lastSentAt`]: ctx.nowMs, [`orderConfirmationOtps/${key}/expiresAt`]: expiresAt,
-    [`orders/${key}/confirmation/expiresAt`]: new Date(expiresAt).toISOString()
-  });
-  const sent = await ctx.sendOtp(rec.phone, code, 'order');
-  return json({ success: true, otpDelivery: sent.success ? 'sent' : 'failed', resendsRemaining: 2 - (rec.resends || 0), expiresAt: new Date(expiresAt).toISOString() });
-}
-
+/** Older orders still waiting for a confirmation code (from before codes were removed) can be cancelled. */
 async function cancelUnconfirmed(ctx) {
   const u = ctx.requireUser();
   const key = requireKey(ctx.body.pushKey, 'order');
@@ -301,7 +235,7 @@ async function viewDeliveryCode(ctx) {
   const rec = await ctx.db.get(`deliveryOtps/${key}`);
   if (!rec || ctx.nowMs > rec.expiresAt) fail(404, 'NOT_YET', 'Your delivery code will appear here when our delivery partner reaches your address.');
   const code = ctx.env.OTP_SEAL_KEY ? await openString(ctx.env.OTP_SEAL_KEY, rec.sealed) : null;
-  if (!code) fail(503, 'SENT_BY_MESSAGE', 'Your delivery code was sent to your phone by WhatsApp/SMS.');
+  if (!code) fail(503, 'CODE_UNAVAILABLE', 'Your code could not be shown. Ask the delivery partner to tap "Make a new code", then open this again.');
   return json({ success: true, code, expiresAt: rec.expiresAt });
 }
 

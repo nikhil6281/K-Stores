@@ -15,7 +15,7 @@ export function adminDb() {
   return createRtdb({ baseUrl: `http://${DB_HOST}`, getAuthHeader: async () => 'Bearer owner', extraQuery: `ns=${NS}` });
 }
 
-/** Outbox of messages the API would have sent (OTP codes visible only to tests / local dev). */
+/** Outbox of staff email sign-in codes the API would have sent (visible only to tests / local dev). */
 export const outbox = [];
 
 export function buildDevDeps({ env = {}, now } = {}) {
@@ -37,18 +37,23 @@ export function buildDevDeps({ env = {}, now } = {}) {
       const now = Math.floor(Date.now() / 1000);
       return `${b64({ alg: 'none', typ: 'JWT' })}.${b64({ iss: 'dev', sub: 'dev', aud: 'https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit', iat: now, exp: now + 3600, uid, claims })}.`;
     },
-    async sendOtp(phone10, code, purpose) {
-      if (env.FAIL_OTP_SEND === 'true') return { success: false, error: 'dev:forced_failure' };
-      outbox.push({ phone10, code, purpose, at: Date.now() });
-      return { success: true, method: 'whatsapp_template' };
-    },
     async sendPush() { return { ok: true }; },
     async deleteAuthUser(uid) {
       await fetch(`http://${AUTH_HOST}/identitytoolkit.googleapis.com/v1/projects/${PROJECT}/accounts:delete`, {
         method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer owner' }, body: JSON.stringify({ localId: uid })
       });
     },
-    async lookupOrCreateEmailUser(email) { return 'usr_' + (await sha256Hex(email)).slice(0, 24); },
+    // Same as production: find the Auth user with this email, or create one with the email verified.
+    async lookupOrCreateEmailUser(email) {
+      const base = `http://${AUTH_HOST}/identitytoolkit.googleapis.com/v1/projects/${PROJECT}`;
+      const h = { Authorization: 'Bearer owner', 'Content-Type': 'application/json' };
+      const look = await fetch(`${base}/accounts:lookup`, { method: 'POST', headers: h, body: JSON.stringify({ email: [email] }) });
+      if (look.ok) { const d = await look.json(); if (d.users && d.users[0]) return d.users[0].localId; }
+      const localId = 'usr_' + (await sha256Hex(email)).slice(0, 24);
+      const mk = await fetch(`${base}/accounts`, { method: 'POST', headers: h, body: JSON.stringify({ localId, email, emailVerified: true }) });
+      if (mk.ok) { const d = await mk.json(); if (d.localId) return d.localId; }
+      return localId;
+    },
     async sendEmailCode(email, code) { outbox.push({ email, code, purpose: 'email', at: Date.now() }); }
   };
 }

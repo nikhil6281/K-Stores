@@ -5,6 +5,7 @@ import qrcode from 'qrcode-generator';
 import { auth, db, signOut, ref, onValue, query, orderByChild, equalTo, limitToLast } from '../shared/firebase.js';
 import { api, $, $$, esc, rupees, h, toast, sheet, confirmDialog, busy, watchNetwork, istToday, fmtTime, fmtDateTime, timeAgo, itemsOf, STATUS_LABEL } from '../shared/core.js';
 import { staffSession } from '../shared/staff-login.js';
+import { haptic, btnSuccess, installTactile } from '../shared/tactile.js';
 
 const L = {
   en: {
@@ -12,8 +13,8 @@ const L = {
     claim: 'Take order', noPool: 'No new orders right now.', noMine: 'No active orders. Take one from New.', items: 'items',
     startPacking: 'Start packing', markPacked: 'Mark packed', startDelivery: 'Start delivery', reached: 'I have reached customer', navigate: 'Navigate', call: 'Call', release: 'Release order', issue: 'Report problem', open: 'Open',
     checklist: 'Packing checklist', notAvail: 'Not available', undo: 'Undo', left: (n) => `${n} item(s) left to tick`,
-    codeSent: (p, c) => `Delivery code sent to ${p}${c ? ' via ' + c : ''}. Ask the customer for the 6-digit code.`, codeNotSent: 'Code could not be sent. The customer can see the code in the Sri Sai app (Orders → Show delivery code). Otherwise call the store.',
-    enterCode: 'Customer delivery code', resendCode: 'Resend code', amountDue: 'Collect from customer', howPaid: 'How did the customer pay?', cash: 'Cash', upi: 'UPI', split: 'Cash + UPI',
+    codeInApp: 'Ask the customer to open the Sri Sai app → Orders → Show delivery code, and tell you the 6-digit code after they receive the items.', codeReady: 'Delivery code is ready in the customer’s app',
+    enterCode: 'Customer delivery code', resendCode: 'Make a new code', amountDue: 'Collect from customer', howPaid: 'How did the customer pay?', cash: 'Cash', upi: 'UPI', split: 'Cash + UPI',
     cashAmt: 'Cash received (₹)', upiAmt: 'UPI amount (₹)', upiRef: 'UPI ref / UTR (optional)', diffReason: 'Why is the amount different?',
     scanQr: 'Show this QR to the customer — the amount is already filled in', noQr: 'UPI QR is not set up. Take cash, or ask the owner to add the UPI ID in Admin → Settings.',
     upiWarn: 'Wait until the customer\'s phone shows "Payment successful" for this amount. A screenshot alone is not proof — the owner checks every UPI payment.',
@@ -30,8 +31,8 @@ const L = {
     claim: 'ఆర్డర్ తీసుకో', noPool: 'ప్రస్తుతం కొత్త ఆర్డర్లు లేవు.', noMine: 'చురుకైన ఆర్డర్లు లేవు. కొత్తవి నుండి తీసుకోండి.', items: 'వస్తువులు',
     startPacking: 'ప్యాకింగ్ ప్రారంభించు', markPacked: 'ప్యాక్ అయింది', startDelivery: 'డెలివరీ ప్రారంభించు', reached: 'కస్టమర్ వద్దకు చేరాను', navigate: 'దారి చూపు', call: 'కాల్', release: 'ఆర్డర్ వదిలేయి', issue: 'సమస్య తెలియజేయి', open: 'తెరువు',
     checklist: 'ప్యాకింగ్ జాబితా', notAvail: 'అందుబాటులో లేదు', undo: 'రద్దు', left: (n) => `ఇంకా ${n} వస్తువులు టిక్ చేయాలి`,
-    codeSent: (p, c) => `డెలివరీ కోడ్ ${p} కు పంపాము${c ? ' (' + c + ')' : ''}. కస్టమర్‌ను 6 అంకెల కోడ్ అడగండి.`, codeNotSent: 'కోడ్ పంపలేకపోయాము. కస్టమర్ శ్రీ సాయి యాప్‌లో (ఆర్డర్లు → డెలివరీ కోడ్) చూడవచ్చు. లేకపోతే స్టోర్‌కు కాల్ చేయండి.',
-    enterCode: 'కస్టమర్ డెలివరీ కోడ్', resendCode: 'కోడ్ మళ్ళీ పంపు', amountDue: 'కస్టమర్ నుండి తీసుకోవాల్సింది', howPaid: 'కస్టమర్ ఎలా చెల్లించారు?', cash: 'నగదు', upi: 'UPI', split: 'నగదు + UPI',
+    codeInApp: 'కస్టమర్‌ను శ్రీ సాయి యాప్ → ఆర్డర్లు → డెలివరీ కోడ్ చూపించు తెరవమని చెప్పండి. వస్తువులు అందుకున్న తర్వాత 6 అంకెల కోడ్ అడగండి.', codeReady: 'డెలివరీ కోడ్ కస్టమర్ యాప్‌లో సిద్ధంగా ఉంది',
+    enterCode: 'కస్టమర్ డెలివరీ కోడ్', resendCode: 'కొత్త కోడ్ తయారు చేయి', amountDue: 'కస్టమర్ నుండి తీసుకోవాల్సింది', howPaid: 'కస్టమర్ ఎలా చెల్లించారు?', cash: 'నగదు', upi: 'UPI', split: 'నగదు + UPI',
     cashAmt: 'నగదు (₹)', upiAmt: 'UPI మొత్తం (₹)', upiRef: 'UPI రెఫ్ / UTR (ఐచ్ఛికం)', diffReason: 'మొత్తం ఎందుకు తేడా ఉంది?',
     scanQr: 'ఈ QR కస్టమర్‌కు చూపించండి — మొత్తం ముందే ఉంది', noQr: 'UPI QR సెట్ చేయలేదు. నగదు తీసుకోండి లేదా యజమానిని అడగండి.',
     upiWarn: 'కస్టమర్ ఫోన్‌లో ఈ మొత్తానికి "Payment successful" వచ్చే వరకు ఆగండి. స్క్రీన్‌షాట్ మాత్రమే రుజువు కాదు — ప్రతి UPI ని యజమాని తనిఖీ చేస్తారు.',
@@ -51,6 +52,7 @@ const canPack = () => (W.staff.permissions || []).some(p => p === '*' || p === '
 const statusTxt = (s) => STATUS_LABEL[W.lang][s] || s;
 
 async function start() {
+  installTactile();
   const { user, staff } = await staffSession({ title: 'Sri Sai Staff', subtitle: W.lang === 'te' ? 'సిబ్బంది పోర్టల్' : 'Packing & delivery portal', lang: W.lang });
   W.staff = staff; W.uid = user.uid;
   if (!canPack()) { document.body.innerHTML = `<div class="empty"><p>${esc(t('notStaff'))}</p><a class="btn btn-primary mt" href="admin.html">${esc(t('adminLink'))}</a></div>`; return; }
@@ -83,7 +85,7 @@ async function start() {
 function mountShell() {
   document.body.innerHTML = `<header class="w-head"><div class="who"><b id="wName"></b><span id="wRole"></span></div><button class="shift-btn off" id="shiftBtn"></button><button class="lang-btn" id="wLang"></button><button class="lang-btn" id="wMenu" aria-label="Menu">⋮</button></header>
     <main class="w-main" id="wView"></main>
-    <nav class="wnav"><button data-tab="pool"><span class="i">🆕</span><span class="l"></span><span class="cnt" hidden></span></button><button data-tab="mine"><span class="i">📦</span><span class="l"></span><span class="cnt" hidden></span></button><button data-tab="today"><span class="i">💰</span><span class="l"></span></button><button data-tab="msgs"><span class="i">💬</span><span class="l"></span><span class="cnt" hidden></span></button></nav>`;
+    <nav class="wnav"><button data-tab="pool" data-haptic="light"><span class="i">🆕</span><span class="l"></span><span class="cnt" hidden></span></button><button data-tab="mine" data-haptic="light"><span class="i">📦</span><span class="l"></span><span class="cnt" hidden></span></button><button data-tab="today" data-haptic="light"><span class="i">💰</span><span class="l"></span></button><button data-tab="msgs" data-haptic="light"><span class="i">💬</span><span class="l"></span><span class="cnt" hidden></span></button></nav>`;
   watchNetwork({ offline: W.lang === 'te' ? 'ఆఫ్‌లైన్. ఇంటర్నెట్ వచ్చే వరకు చర్యలు పని చేయవు.' : 'You are offline. Actions will not work until you are back online.' });
   $$('.wnav button').forEach(b => b.onclick = () => setTab(b.dataset.tab));
   $('#wLang').onclick = () => { W.lang = W.lang === 'te' ? 'en' : 'te'; localStorage.setItem('ss_wlang', W.lang); renderHead(); renderTab(); if (W.detail) renderDetail(); };
@@ -201,13 +203,12 @@ function deliveryBlock(o) {
   const d = W.delivery[o._key] || (W.delivery[o._key] = { method: 'cash' });
   const due = Number(o.amountDue ?? o.total) || 0;
   if (!o.arrivedAt) return `<button class="btn btn-accent btn-lg" data-reached="1">📍 ${esc(t('reached'))}</button>`;
-  const ch = o.deliveryOtp?.channel;
   const upiId = String(W.settings.merchantUpiId || '').trim();
   const pp = payParts(d, due);
-  return `<div class="notice ${ch === 'failed' ? 'notice-warn' : 'notice-info'}">${esc(ch === 'failed' ? t('codeNotSent') : t('codeSent', (o.customer?.phone || '').replace(/^(\d{2})\d{4}/, '$1****'), ch === 'whatsapp' ? 'WhatsApp' : ch === 'sms' ? 'SMS' : ''))}</div>
+  return `<div class="notice notice-info">📱 ${esc(t('codeInApp'))}</div>
     <div class="due-box"><div class="k">${esc(t('amountDue'))}</div><div class="v">${rupees(due)}</div></div>
     <div class="card"><div class="card-title">${esc(t('howPaid'))}</div>
-      <div class="pm">${['cash', 'upi', 'split'].map(m => `<button data-pm="${m}" class="${d.method === m ? 'on' : ''}">${m === 'cash' ? '💵' : m === 'upi' ? '📱' : '💵+📱'}<br>${esc(t(m))}</button>`).join('')}</div>
+      <div class="pm">${['cash', 'upi', 'split'].map(m => `<button data-pm="${m}" data-haptic="light" class="${d.method === m ? 'on' : ''}">${m === 'cash' ? '💵' : m === 'upi' ? '📱' : '💵+📱'}<br>${esc(t(m))}</button>`).join('')}</div>
       ${d.method !== 'cash' ? `<div class="pay-part mt">
         ${upiId ? `<div class="small strong center mb">${esc(t('scanQr'))}</div><div class="qr" id="qrBox"></div><div class="tiny muted center mt">${esc(W.settings.merchantUpiName || 'Sri Sai')} · ${esc(upiId)}</div>` : `<div class="notice notice-warn">${esc(t('noQr'))}</div>`}
         <label class="field mt"><span>${esc(t('upiAmt'))}</span><input id="pUpi" inputmode="decimal" value="${esc(d.upi ?? (d.method === 'upi' ? due : ''))}"></label>
@@ -225,7 +226,7 @@ function deliveryBlock(o) {
     </div>
     <div class="card"><label class="field"><span>🔐 ${esc(t('enterCode'))}</span><input id="pOtp" class="otp-input" inputmode="numeric" maxlength="6" autocomplete="off" value="${esc(d.otp || '')}"></label>
       <button class="btn btn-primary btn-lg btn-block" data-complete="1">✓ ${esc(t('complete'))}</button>
-      <button class="btn btn-ghost btn-block mt" data-reached="1">↻ ${esc(t('resendCode'))}</button></div>`;
+      <button class="btn btn-ghost btn-sm btn-block mt" data-reached="1">↻ ${esc(t('resendCode'))}</button></div>`;
 }
 function upiQrSvg(amount, orderId) {
   const pa = String(W.settings.merchantUpiId || '').trim();
@@ -248,7 +249,7 @@ function bindDetail(o) {
     } catch (e) { toast(e.message, 'error', 5000); }
   }));
   el.querySelectorAll('[data-reached]').forEach(b => b.onclick = () => busy(b, async () => {
-    try { const r = await api('/api/staff/order/reached', { body: { pushKey: key } }); toast(r.sent ? '✓ ' + (W.lang === 'te' ? 'కోడ్ పంపాము' : 'Code sent') : t('codeNotSent'), r.sent ? 'ok' : 'warn', 6000); } catch (e) { toast(e.message, 'error', 6000); }
+    try { await api('/api/staff/order/reached', { body: { pushKey: key } }); haptic('light'); toast('✓ ' + t('codeReady'), 'ok', 5000); } catch (e) { toast(e.message, 'error', 6000); }
   }));
   el.querySelector('[data-release]')?.addEventListener('click', async () => {
     const reason = await confirmDialog(t('release') + '?', { okText: t('release'), input: { label: t('releaseReason'), min: 3, minMsg: t('releaseReason') } });
@@ -275,7 +276,7 @@ function bindDetail(o) {
     const chips = el.querySelector('#cashChips');
     if (chips && chips.dataset.amt !== String(pp.cashDue)) {
       chips.dataset.amt = String(pp.cashDue);
-      chips.innerHTML = pp.cashDue > 0 ? [pp.cashDue, ...cashChips(pp.cashDue)].map((n, i) => `<button type="button" data-given="${n}">${i === 0 ? esc(t('exact')) + ' ' : ''}${rupees(n)}</button>`).join('') : '';
+      chips.innerHTML = pp.cashDue > 0 ? [pp.cashDue, ...cashChips(pp.cashDue)].map((n, i) => `<button type="button" data-given="${n}" data-haptic="light">${i === 0 ? esc(t('exact')) + ' ' : ''}${rupees(n)}</button>`).join('') : '';
       chips.querySelectorAll('[data-given]').forEach(c => c.onclick = () => { const i = el.querySelector('#pGiven'); i.value = c.dataset.given; keep(); });
     }
     const cb = el.querySelector('#changeBox');
@@ -294,7 +295,7 @@ function bindDetail(o) {
   el.querySelectorAll('#pGiven,#pUpi,#pRef,#pDiff,#pOtp,#pSeen').forEach(i => i.addEventListener(i.type === 'checkbox' ? 'change' : 'input', () => { if (i.id === 'pOtp') i.value = i.value.replace(/\D/g, '').slice(0, 6); if (i.id === 'pRef') i.value = i.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); keep(); }));
   el.querySelectorAll('[data-pm]').forEach(b => b.onclick = () => { keep(); d.method = b.dataset.pm; d.given = undefined; d.upi = undefined; d.seen = false; renderDetail(); });
   keep();
-  el.querySelector('[data-complete]')?.addEventListener('click', (ev) => busy(ev.currentTarget, async () => {
+  el.querySelector('[data-complete]')?.addEventListener('click', (ev) => { const cb = ev.currentTarget; busy(cb, async () => {
     keep();
     const pp = payParts(d, due);
     if (d.method !== 'upi' && pp.cashDue > 0 && !Number.isFinite(pp.given)) { toast(t('enterGiven'), 'warn'); el.querySelector('#pGiven')?.focus(); return; }
@@ -304,6 +305,8 @@ function bindDetail(o) {
     if (!/^\d{6}$/.test(d.otp || '')) { toast(W.lang === 'te' ? '6 అంకెల కోడ్ నమోదు చేయండి' : 'Enter the 6-digit code from the customer', 'warn'); return; }
     try {
       await api('/api/staff/order/complete', { body: { pushKey: key, otp: d.otp, payment } });
+      haptic('success');
+      await btnSuccess(cb);
       delete W.delivery[key];
       detailSheet?.close();
       const ok = sheet({ title: '', body: `<div class="center"><div style="font-size:60px">✅</div><h2>${esc(t('delivered'))}</h2><p class="mt">#${esc(o.id)} · ${rupees(payment.cashAmount + payment.upiAmount)}</p>${payment.cashTendered > payment.cashAmount ? `<p class="strong mt">${esc(t('giveChange'))}: ${rupees(payment.cashTendered - payment.cashAmount)}</p>` : ''}<p class="small muted mt">${esc(t('done'))}</p><button class="btn btn-primary btn-lg btn-block mt-l" id="okDone">OK</button></div>` });
@@ -311,9 +314,10 @@ function bindDetail(o) {
     } catch (e) {
       if (e.code === 'INVALID_OTP' || e.code === 'OTP_EXPIRED') { d.otp = ''; const i = el.querySelector('#pOtp'); if (i) { i.value = ''; i.focus(); } }
       if (e.code === 'AMOUNT_MISMATCH') { const dw = el.querySelector('#diffWrap'); if (dw) dw.hidden = false; }
+      haptic('error');
       toast(e.message, 'error', 7000);
     }
-  }));
+  }); });
 }
 
 // ---------- Today / collections / handover ----------

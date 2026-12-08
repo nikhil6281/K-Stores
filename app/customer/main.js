@@ -4,6 +4,7 @@ import './customer.css';
 import { app, auth, db, API_BASE, EMULATOR, onAuthStateChanged, signInWithCustomToken, signOut, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, ref, onValue, get, query, orderByChild, equalTo, update, set, push, remove } from '../shared/firebase.js';
 import { api, ApiFailure, $, $$, esc, rupees, h, toast, sheet, confirmDialog, busy, watchNetwork, debounce, newRequestId, STATUS_STEPS, STATUS_LABEL, itemsOf, orderMs, fmtDateTime, closeTopSheet } from '../shared/core.js';
 import { STR } from './i18n.js';
+import { haptic, btnSuccess, pop, installTactile } from '../shared/tactile.js';
 import { buildIndex, search } from './search.js';
 
 const cfg = window.APP_CONFIG || {};
@@ -43,7 +44,7 @@ function setQty(id, q) {
   if (q === 0) S.cart.delete(id); else S.cart.set(id, q);
   saveCart();
   refreshControls(id);
-  renderCartBar();
+  renderCartBar(); renderNav();
   if (openCartSheet) renderCartSheet();
 }
 function cartTotals() {
@@ -224,10 +225,26 @@ function render() {
   else el.innerHTML = homeView();
   hydrateImages(el);
 }
+const NAV_TABS = ['home', 'cats', 'cart', 'orders', 'account'];
+let lastBadge = -1;
 function renderNav() {
-  $$('.bnav button').forEach((b) => b.classList.toggle('on', b.dataset.view === S.view && !S.query));
-  $('#navOrdersLbl').textContent = t('orders'); $('#navHomeLbl').textContent = t('home'); $('#navCatsLbl').textContent = t('categories'); $('#navAcctLbl').textContent = t('account');
-  $('#ordersDot').hidden = !S.orders.some(o => ACTIVE.includes(o.status));
+  const active = S.query ? -1 : NAV_TABS.indexOf(S.view);
+  $$('.bnav .nav-tab').forEach((b) => { const on = NAV_TABS.indexOf(b.dataset.view) === active; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  const ind = $('.bnav-ind');
+  if (ind) { if (active >= 0) ind.style.setProperty('--i', active); ind.classList.toggle('off', active < 0); }
+  const labels = { home: t('home'), cats: t('categories'), cart: t('yourCart'), orders: t('orders'), account: t('account') };
+  $$('.bnav .nav-tab').forEach((b) => b.setAttribute('aria-label', labels[b.dataset.view]));
+  $('#navOrdersLbl').textContent = t('orders'); $('#navHomeLbl').textContent = t('home'); $('#navCatsLbl').textContent = t('categories'); $('#navAcctLbl').textContent = t('account'); $('#navCartLbl').textContent = t('yourCart');
+  const live = S.orders.some(o => ACTIVE.includes(o.status));
+  $('#ordersDot').hidden = !live;
+  $('#acctDot').hidden = !S.user;
+  const n = cartTotals().count;
+  const badge = $('#cartBadge');
+  badge.hidden = n <= 0;
+  badge.textContent = n > 99 ? '99+' : String(n);
+  $('.nav-tab[data-view="cart"]').setAttribute('aria-label', n > 0 ? `${labels.cart}, ${n} ${n === 1 ? t('item') : t('items')}` : labels.cart);
+  if (lastBadge >= 0 && n > lastBadge) pop(badge);
+  lastBadge = n;
 }
 function renderBanner() {
   const b = $('#banner');
@@ -345,7 +362,10 @@ function footerLinks() {
 function renderCartBar() {
   const bar = $('#cartBar');
   const c = cartTotals();
-  if (!c.count || S.view === 'account') { bar.hidden = true; return; }
+  const show = !!c.count && S.view !== 'account';
+  document.body.classList.toggle('has-cartbar', show);
+  if (!show) { bar.hidden = true; return; }
+  if (bar.hidden) { bar.classList.remove('pop-in'); void bar.offsetWidth; bar.classList.add('pop-in'); }
   bar.hidden = false;
   bar.innerHTML = `<span><span class="cnt">${c.count} ${esc(c.count === 1 ? t('item') : t('items'))}</span><br><span class="amt">${rupees(c.subtotal)}</span>${c.savings > 0 ? ` <span class="small" style="opacity:.85;text-decoration:line-through">${rupees(c.mrp)}</span>` : ''}</span><span class="go">${esc(t('viewCart'))} ›</span>`;
 }
@@ -385,6 +405,7 @@ function renderCartSheet() {
 
 // ---------- Checkout ----------
 async function placeOrder(btn) {
+  if (btn.disabled || btn.classList.contains('is-busy')) return; // no double orders from a double tap
   if (!S.user) { openLogin(() => { if (openCartSheet) renderCartSheet(); }); return; }
   const addr = currentAddr();
   if (!addr) { openAddressForm(null, () => renderCartSheet()); return; }
@@ -401,7 +422,8 @@ async function placeOrder(btn) {
   await busy(btn, async () => {
     try {
       const r = await api('/api/create-order', { body, timeoutMs: 30000 });
-      if (r.pendingConfirmation) { showConfirmOrder(r); return; }
+      haptic('success');
+      await btnSuccess(btn);
       orderDone(r);
     } catch (e) {
       if (!(e instanceof ApiFailure)) throw e;
@@ -424,30 +446,6 @@ function orderDone(r) {
   const s = sheet({ title: '', body: `<div class="center"><div style="font-size:56px">✅</div><h2 class="mt">${esc(t('orderPlaced'))}</h2><p class="muted mt">#${esc(r.orderId)} · ${rupees(r.total)}</p><p class="small mt">${esc(t('orderPlacedSub'))}</p><div class="pay-card mt" style="text-align:left"><span class="ic">💵</span><div><div class="strong">${esc(t('payOnDelivery'))}</div><div class="small">${esc(t('payOnDeliverySub'))}</div></div></div><button class="btn btn-primary btn-lg btn-block mt-l" id="goTrack">${esc(t('track'))}</button></div>` });
   s.body.querySelector('#goTrack').onclick = () => { s.close(); openTracking(r.pushKey); };
 }
-function showConfirmOrder(r) {
-  let cooldown = 45;
-  const s = sheet({ title: t('confirmOrder'), dismissible: false, body: `<p class="small">${esc(t('confirmOrderSub', r.phoneMasked || ''))}</p>${r.otpDelivery === 'failed' ? `<div class="notice notice-warn mt">${S.lang === 'te' ? 'కోడ్ పంపడంలో సమస్య. "మళ్ళీ పంపు" నొక్కండి లేదా స్టోర్‌కు కాల్ చేయండి.' : 'We could not send the code. Tap Resend or call the store.'}</div>` : ''}
-    <label class="field mt"><span class="sr-only">Code</span><input id="cOtp" class="otp-input" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="\\d{6}"></label>
-    <button class="btn btn-primary btn-lg btn-block" id="cGo">${esc(t('confirm'))}</button>
-    <div class="row between mt"><button class="link-btn" id="cResend" disabled></button><button class="link-btn" id="cCancel" style="color:var(--danger)">${esc(t('cancelOrder'))}</button></div>` });
-  const rs = s.body.querySelector('#cResend');
-  const tick = () => { if (!rs.isConnected) return clearInterval(iv); cooldown--; rs.disabled = cooldown > 0; rs.textContent = cooldown > 0 ? t('resendIn', cooldown) : t('resend'); };
-  const iv = setInterval(tick, 1000); tick();
-  const inp = s.body.querySelector('#cOtp'); inp.focus();
-  const go = s.body.querySelector('#cGo');
-  const submit = () => busy(go, async () => {
-    try { const x = await api('/api/order/confirm-otp', { body: { pushKey: r.pushKey, otp: inp.value.trim() } }); s.close(); orderDone({ ...r, ...x }); }
-    catch (e) { toast(e.message, 'error'); inp.select(); }
-  });
-  go.onclick = submit;
-  inp.addEventListener('input', () => { inp.value = inp.value.replace(/\D/g, '').slice(0, 6); if (inp.value.length === 6) submit(); });
-  rs.onclick = () => busy(rs, async () => { try { await api('/api/order/resend-confirmation-otp', { body: { pushKey: r.pushKey } }); toast(S.lang === 'te' ? 'కోడ్ మళ్ళీ పంపాము' : 'Code sent again', 'ok'); cooldown = 45; } catch (e) { toast(e.message, 'error'); } });
-  s.body.querySelector('#cCancel').onclick = async () => {
-    if (!(await confirmDialog(t('cancelConfirm'), { danger: true, okText: t('cancelOrder') }))) return;
-    try { await api('/api/order/cancel-unconfirmed', { body: { pushKey: r.pushKey } }); sessionStorage.removeItem('ss_req'); s.close(); toast(t('cancelled')); } catch (e) { toast(e.message, 'error'); }
-  };
-}
-
 // ---------- Tracking ----------
 let trackSheet = null;
 function openTracking(key) {
@@ -519,51 +517,70 @@ function reorder(key) {
 
 // ---------- Auth ----------
 function openLogin(after) {
-  let phone = '';
-  let cooldown = 0, iv = null;
-  const s = sheet({ title: t('loginTitle'), body: '<div id="lg"></div>', onClose: () => clearInterval(iv) });
+  let phone = '', info = null;
+  const s = sheet({ title: t('loginTitle'), body: '<div id="lg"></div>' });
   const el = s.body.querySelector('#lg');
+  const digits = (inp, n) => inp.addEventListener('input', () => { inp.value = inp.value.replace(/\D/g, '').slice(0, n); });
+  const pinField = (id, label, auto) => `<label class="field mt"><span>${esc(label)}</span><input id="${id}" class="otp-input pin-input" type="password" inputmode="numeric" autocomplete="${auto}" maxlength="4" pattern="\\d{4}" aria-label="${esc(label)}"></label>`;
+  const finish = async (btn, body) => {
+    const r = await api('/api/auth/phone/login', { body });
+    await signInWithCustomToken(auth, r.customToken);
+    await btnSuccess(btn);
+    haptic('success');
+    s.close();
+    toast(r.created ? t('welcomeNew') : (S.lang === 'te' ? 'లాగిన్ అయ్యారు' : 'Logged in'), 'ok');
+    after && setTimeout(after, 300);
+  };
   const step1 = () => {
     el.innerHTML = `<p class="small muted">${esc(t('loginNote'))}</p>
       <label class="field mt"><span>${esc(t('phoneLabel'))}</span><div class="row gap-s"><span class="badge b-gray" style="height:46px;padding:0 12px;border-radius:8px">+91</span><input id="lgPhone" class="input grow" inputmode="numeric" autocomplete="tel-national" maxlength="10" value="${esc(phone)}" placeholder="98765 43210"></div></label>
-      <button class="btn btn-primary btn-lg btn-block" id="lgSend">${esc(t('sendCode'))}</button>
+      <button class="btn btn-primary btn-lg btn-block" id="lgNext">${esc(t('continue'))}</button>
       ${window.Capacitor ? '' : `<div class="row gap mt" style="color:var(--muted);font-size:12px"><span class="grow divider"></span>or<span class="grow divider"></span></div><button class="btn btn-ghost btn-block" id="lgGoogle"><b style="color:#4285f4">G</b> ${esc(t('orGoogle'))}</button>`}`;
-    const inp = el.querySelector('#lgPhone'); inp.focus();
-    inp.addEventListener('input', () => { inp.value = inp.value.replace(/\D/g, '').slice(0, 10); });
-    const send = el.querySelector('#lgSend');
-    const go = () => busy(send, async () => {
+    const inp = el.querySelector('#lgPhone'); inp.focus(); digits(inp, 10);
+    const next = el.querySelector('#lgNext');
+    const go = () => busy(next, async () => {
       const v = inp.value.replace(/\D/g, '');
       if (!/^[6-9]\d{9}$/.test(v)) { toast(S.lang === 'te' ? 'సరైన 10 అంకెల మొబైల్ నంబర్ ఇవ్వండి' : 'Enter a valid 10-digit mobile number', 'warn'); return; }
-      try { const r = await api('/api/auth/whatsapp/send-otp', { body: { phone: v } }); phone = v; step2(r.method); } catch (e) { toast(e.message, 'error', 5000); }
+      try { info = await api('/api/auth/phone/check', { body: { phone: v } }); phone = v; info.hasPin ? stepPin() : stepNew(); } catch (e) { toast(e.message, 'error', 5000); }
     });
-    send.onclick = go; inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
+    next.onclick = go; inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
     el.querySelector('#lgGoogle')?.addEventListener('click', loginGoogle);
   };
-  const step2 = (method) => {
-    cooldown = 30;
-    el.innerHTML = `<p class="small">${esc(t('otpSent', '+91 ' + phone))} ${method === 'sms' ? '(SMS)' : '(WhatsApp)'}</p>
-      <label class="field mt"><span class="sr-only">Code</span><input id="lgOtp" class="otp-input" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>
-      <button class="btn btn-primary btn-lg btn-block" id="lgVerify">${esc(t('verify'))}</button>
-      <div class="row between mt"><button class="link-btn" id="lgBack">${esc(t('changeNumber'))}</button><button class="link-btn" id="lgResend" disabled></button></div>`;
-    const inp = el.querySelector('#lgOtp'); inp.focus();
-    const rs = el.querySelector('#lgResend');
-    clearInterval(iv);
-    const tick = () => { cooldown--; rs.disabled = cooldown > 0; rs.textContent = cooldown > 0 ? t('resendIn', cooldown) : t('resend'); };
-    iv = setInterval(tick, 1000); tick();
-    const vb = el.querySelector('#lgVerify');
-    const verify = () => busy(vb, async () => {
-      try {
-        const r = await api('/api/auth/whatsapp/verify-otp', { body: { phone, otp: inp.value.trim() } });
-        await signInWithCustomToken(auth, r.customToken);
-        clearInterval(iv); s.close();
-        toast(S.lang === 'te' ? 'లాగిన్ అయ్యారు' : 'Logged in', 'ok');
-        after && setTimeout(after, 300);
-      } catch (e) { toast(e.message, 'error', 5000); inp.select(); }
+  const back = `<button class="link-btn" id="lgBack">${esc(t('changeNumber'))}</button>`;
+  const stepPin = () => {
+    el.innerHTML = `<p class="small">${esc(t('pinEnter', '+91 ' + phone))}</p>${pinField('lgPin', t('pinLabel'), 'current-password')}
+      <button class="btn btn-primary btn-lg btn-block" id="lgGo">${esc(t('login'))}</button>
+      <div class="row between mt">${back}<span class="tiny muted">${esc(t('pinForgot'))}</span></div>`;
+    const inp = el.querySelector('#lgPin'); inp.focus(); digits(inp, 4);
+    const btn = el.querySelector('#lgGo');
+    const go = () => busy(btn, async () => {
+      if (!/^\d{4}$/.test(inp.value)) { toast(t('pinNeed4'), 'warn'); return; }
+      try { await finish(btn, { phone, pin: inp.value }); } catch (e) { haptic('error'); toast(e.message, 'error', 5000); inp.value = ''; inp.focus(); }
     });
-    vb.onclick = verify;
-    inp.addEventListener('input', () => { inp.value = inp.value.replace(/\D/g, '').slice(0, 6); if (inp.value.length === 6) verify(); });
-    el.querySelector('#lgBack').onclick = () => { clearInterval(iv); step1(); };
-    rs.onclick = () => busy(rs, async () => { try { await api('/api/auth/whatsapp/send-otp', { body: { phone } }); cooldown = 30; toast(S.lang === 'te' ? 'కోడ్ మళ్ళీ పంపాము' : 'Code sent again', 'ok'); } catch (e) { toast(e.message, 'error'); } });
+    btn.onclick = go;
+    inp.addEventListener('input', () => { if (inp.value.length === 4) go(); });
+    el.querySelector('#lgBack').onclick = step1;
+  };
+  const stepNew = () => {
+    el.innerHTML = `<p class="small">${esc(info.hasAccount ? t('pinSetExisting', '+91 ' + phone) : t('pinSetNew', '+91 ' + phone))}</p>
+      ${info.hasAccount ? '' : `<label class="field mt"><span>${esc(t('yourName'))}</span><input id="lgName" class="input" autocomplete="name" maxlength="60"></label>`}
+      ${pinField('lgPin', t('pinCreate'), 'new-password')}${pinField('lgPin2', t('pinConfirm'), 'new-password')}
+      <p class="tiny muted mt">${esc(t('pinHint'))}</p>
+      <button class="btn btn-primary btn-lg btn-block" id="lgGo">${esc(info.hasAccount ? t('login') : t('createAccount'))}</button>
+      <div class="row between mt">${back}</div>`;
+    const name = el.querySelector('#lgName');
+    const p1 = el.querySelector('#lgPin'), p2 = el.querySelector('#lgPin2');
+    digits(p1, 4); digits(p2, 4);
+    (name || p1).focus();
+    const btn = el.querySelector('#lgGo');
+    btn.onclick = () => busy(btn, async () => {
+      const nm = name ? name.value.trim() : '';
+      if (name && nm.length < 2) { toast(t('nameNeeded'), 'warn'); name.focus(); return; }
+      if (!/^\d{4}$/.test(p1.value)) { toast(t('pinNeed4'), 'warn'); p1.focus(); return; }
+      if (p1.value !== p2.value) { toast(t('pinMismatch'), 'warn'); p2.value = ''; p2.focus(); return; }
+      try { await finish(btn, { phone, pin: p1.value, ...(nm ? { name: nm } : {}) }); } catch (e) { haptic('error'); toast(e.message, 'error', 5000); }
+    });
+    el.querySelector('#lgBack').onclick = step1;
   };
   step1();
 }
@@ -745,10 +762,10 @@ document.addEventListener('click', (e) => {
   if (!el) return;
   const act = el.dataset.act, id = el.dataset.id, key = el.dataset.key;
   switch (act) {
-    case 'inc': setQty(id, (S.cart.get(id) || 0) + 1); break;
-    case 'dec': setQty(id, (S.cart.get(id) || 0) - 1); break;
-    case 'rm': S.cart.delete(id); saveCart(); renderCartSheet(); renderCartBar(); refreshControls(id); break;
-    case 'cat': setView('cats', id); break;
+    case 'inc': haptic(el.classList.contains('add-btn') ? 'medium' : 'light'); setQty(id, (S.cart.get(id) || 0) + 1); break;
+    case 'dec': haptic('light'); setQty(id, (S.cart.get(id) || 0) - 1); break;
+    case 'rm': haptic('light'); S.cart.delete(id); saveCart(); renderCartSheet(); renderCartBar(); renderNav(); refreshControls(id); break;
+    case 'cat': haptic('light'); setView('cats', id); break;
     case 'view': closeTopSheet(); setView(el.dataset.view); break;
     case 'track': openTracking(key); break;
     case 'reorder': reorder(key); break;
@@ -772,11 +789,12 @@ document.addEventListener('click', (e) => {
 document.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[role="button"][data-act]')) { e.preventDefault(); e.target.click(); } });
 
 function init() {
+  installTactile();
   watchNetwork({ offline: t('offline') });
   $('#langBtn').addEventListener('click', () => { S.lang = S.lang === 'te' ? 'en' : 'te'; localStorage.setItem('ss_lang', S.lang); render(); });
   $('#addrBtn').onclick = () => (S.user ? (S.addresses.length ? pickAddress() : openAddressForm(null)) : openLogin());
   $('#cartBar').onclick = showCart;
-  $$('.bnav button').forEach(b => b.onclick = () => setView(b.dataset.view));
+  $$('.bnav .nav-tab').forEach(b => b.onclick = () => (b.dataset.view === 'cart' ? (openCartSheet ? null : showCart()) : (closeTopSheet(), setView(b.dataset.view))));
   const si = $('#searchInput');
   const onSearch = debounce(() => { S.query = si.value.trim(); $('#searchClear').hidden = !S.query; render(); }, 120);
   si.addEventListener('input', onSearch);

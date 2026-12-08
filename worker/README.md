@@ -26,9 +26,6 @@ npx wrangler secret put FIREBASE_DATABASE_URL
 ```bash
 npx wrangler secret put OTP_SEAL_KEY
 ```
-```bash
-npx wrangler secret put WHATSAPP_ACCESS_TOKEN
-```
 
 | Name | Required | What it is |
 |---|---|---|
@@ -36,16 +33,15 @@ npx wrangler secret put WHATSAPP_ACCESS_TOKEN
 | `FIREBASE_CLIENT_EMAIL` | Yes | Service-account client email. |
 | `FIREBASE_PRIVATE_KEY` | Yes | Service-account private key (PEM, with BEGIN/END lines). |
 | `FIREBASE_DATABASE_URL` | Yes | Realtime Database URL. |
-| `OTP_SEAL_KEY` | Yes | A long random string (for example `openssl rand -hex 32`). Encrypts delivery codes so only the customer can see them in the app. If you change it, codes for orders already out for delivery must be reset from the admin portal. |
-| `WHATSAPP_ACCESS_TOKEN` | Yes, for WhatsApp login codes | Meta WhatsApp Cloud API token. |
-| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `TWILIO_MESSAGING_SERVICE_SID` or `TWILIO_PHONE_NUMBER` | Optional | SMS fallback for login codes. |
-| `RESEND_API_KEY`, `EMAIL_FROM` | Optional | Email sign-in codes for staff. Without them, staff sign in with phone or Google. |
+| `OTP_SEAL_KEY` | Yes | A long random string (for example `openssl rand -hex 32`). Encrypts delivery codes so only the customer can see them in the app, and is also mixed into customer PIN hashes. **Do not change it once customers have set PINs**: every PIN would stop working and would need a reset. |
+| `RESEND_API_KEY`, `EMAIL_FROM` | Optional | Email sign-in codes for staff. Without them, staff sign in with Google only. |
 | `FIREBASE_PROJECT_NUMBER` | Only with App Check | Needed when `APP_CHECK_ENFORCE` is `true`. |
-| `REVIEWER_PHONE`, `REVIEWER_OTP` | Optional | A Google Play review login. Works only when **both** are set; `REVIEWER_OTP` must be 6 digits. Delete both after review. |
 
-Non-secret settings are in `wrangler.toml` under `[vars]`: WhatsApp phone/template ids, `WHATSAPP_DELIVERY_TEMPLATE_NAME` (optional), `FRONTEND_URL`, `ALLOWED_ORIGINS` and `APP_CHECK_ENFORCE`.
+Non-secret settings are in `wrangler.toml` under `[vars]`: `FRONTEND_URL`, `ALLOWED_ORIGINS` and `APP_CHECK_ENFORCE`.
 
-**Remove the old secrets** that are no longer used: `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` and `OTP_TEST_MODE`.
+No WhatsApp or SMS is sent by the API. Customers sign in with their mobile number and a 4-digit PIN; staff sign in with Google or an email code; the delivery code is shown only in the customer's app.
+
+**Remove the old secrets** that are no longer used: `WHATSAPP_ACCESS_TOKEN`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_MESSAGING_SERVICE_SID`, `TWILIO_PHONE_NUMBER`, `REVIEWER_PHONE`, `REVIEWER_OTP`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `OTP_TEST_MODE` and `FIREBASE_DATABASE_AUTH` (any that exist).
 
 ```bash
 npx wrangler secret list
@@ -73,12 +69,13 @@ npx wrangler rollback
 Customer:
 - `GET /api/catalog` (products, categories and public store settings)
 - `POST /api/create-order` (prices, stock and delivery fee are recomputed on the server; idempotent by `requestId`)
-- `POST /api/order/confirm-otp`, `/api/order/resend-confirmation-otp`, `/api/order/cancel-unconfirmed`
+- `POST /api/order/cancel-unconfirmed` (only for orders left unconfirmed from before the update)
 - `POST /api/cancel-order`, `/api/order/delivery-code`, `/api/record-offer-open`
 - `POST /api/account/delete`
 
 Login:
-- `POST /api/auth/whatsapp/send-otp`, `/api/auth/whatsapp/verify-otp` (older paths kept as aliases)
+- `POST /api/auth/phone/check` (`{phone}` → `{hasAccount, hasPin}`), `/api/auth/phone/login` (`{phone, pin, name?}` → custom token). 5 wrong PINs lock the number for 15 minutes.
+- The old WhatsApp code paths answer `410 LOGIN_CHANGED` so outdated app copies ask the user to refresh.
 - `POST /api/send-email-otp`, `/api/verify-email-otp` (staff)
 - `POST /api/worker/verify-staff`
 
@@ -88,6 +85,7 @@ Worker (staff with delivery or packing roles):
 
 Admin (each route checks the caller's role permissions):
 - `GET /api/admin/me`, `/finance/summary`, `/finance/upi`, `/reports`
+- `POST /api/admin/customer/reset-pin` (owner/admin; `{phone, reason}`)
 - `POST /api/admin/order/assign`, `/order/status`, `/order/deliver-override`, `/order/resolve-issue`, `/reissue-delivery-otp`, `/release-to-pool`
 - `POST /api/admin/handover/confirm`, `/handover/reject`, `/handover/record`, `/upi/reconcile`, `/ledger/adjust`
 - `POST /api/admin/staff/save`, `/staff/set-active`, `/staff/message`, `/send-offer`

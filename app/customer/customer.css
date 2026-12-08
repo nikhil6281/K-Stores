@@ -1,5 +1,6 @@
 /* Customer storefront */
-body { padding-bottom: calc(68px + var(--safe-b)); background: #f5f7f4; }
+body { --nav-h: 64px; --nav-gap: 12px; padding-bottom: calc(var(--nav-h) + var(--nav-gap) * 2 + var(--safe-b)); background: #f5f7f4; }
+body.has-cartbar { padding-bottom: calc(var(--nav-h) + var(--nav-gap) * 2 + 72px + var(--safe-b)); }
 .app-header { position: sticky; top: 0; z-index: 50; background: linear-gradient(180deg, #fff7ea 0%, #fff 100%); border-bottom: 1px solid var(--line-2); padding: calc(8px + env(safe-area-inset-top, 0px)) 14px 10px; }
 .hdr-top { display: flex; align-items: center; gap: 10px; }
 .brand-mark { width: 38px; height: 38px; border-radius: 10px; flex: none; object-fit: cover; background: var(--brand); }
@@ -69,15 +70,10 @@ main { max-width: 1100px; margin: 0 auto; }
 @media (min-width: 720px) { .catview { grid-template-columns: 170px 1fr; } .cat-side button { flex-direction: row; justify-content: flex-start; font-size: 13px; padding: 10px; text-align: left; } }
 
 /* Cart bar + bottom nav */
-.cart-bar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(74px + var(--safe-b)); width: min(94vw, 560px); z-index: 60; background: var(--brand); color: #fff; border-radius: 14px; padding: 10px 14px; display: flex; align-items: center; justify-content: space-between; border: 0; cursor: pointer; box-shadow: 0 10px 24px rgba(20,108,54,.35); }
+.cart-bar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--nav-h) + var(--nav-gap) + 10px + var(--safe-b)); width: min(calc(100vw - 32px), 528px); z-index: 60; background: var(--brand); color: #fff; border-radius: 14px; padding: 10px 14px; display: flex; align-items: center; justify-content: space-between; border: 0; cursor: pointer; box-shadow: 0 10px 24px rgba(20,108,54,.35); }
 .cart-bar .cnt { font-size: 12px; opacity: .9; font-weight: 600; text-align: left; }
 .cart-bar .amt { font-weight: 800; font-size: 15px; text-align: left; }
 .cart-bar .go { font-weight: 800; display: flex; align-items: center; gap: 6px; }
-.bnav { position: fixed; bottom: 0; left: 0; right: 0; z-index: 70; background: #fff; border-top: 1px solid var(--line); display: grid; grid-template-columns: repeat(4, 1fr); padding-bottom: var(--safe-b); }
-.bnav button { border: 0; background: none; padding: 8px 0 9px; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 11.5px; font-weight: 650; color: var(--muted); cursor: pointer; position: relative; }
-.bnav button .i { font-size: 20px; line-height: 1; }
-.bnav button.on { color: var(--brand); }
-.bnav .dot { position: absolute; top: 5px; right: calc(50% - 18px); width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
 
 /* Cart sheet */
 .cart-line { display: grid; grid-template-columns: 48px 1fr auto; gap: 10px; align-items: center; padding: 8px 0; }
@@ -119,3 +115,30 @@ main { max-width: 1100px; margin: 0 auto; }
 .tag-pick button.on { border-color: var(--brand); background: var(--brand-50); color: var(--brand); }
 .footer-links { padding: 18px 14px 30px; font-size: 12.5px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 6px 14px; justify-content: center; }
 .footer-links a { color: var(--muted); }
+
+/* Floating pill navigation */
+.bnav { position: fixed; z-index: 70; left: 50%; bottom: calc(var(--nav-gap) + var(--safe-b)); transform: translateX(-50%); width: min(calc(100vw - 32px), 440px); height: var(--nav-h); padding: 7px; border-radius: 999px; background: #0f3b22; box-shadow: 0 14px 32px rgba(8, 34, 18, .32), 0 3px 8px rgba(8, 34, 18, .18), inset 0 1px 0 rgba(255,255,255,.08); display: grid; grid-template-columns: repeat(5, 1fr); isolation: isolate; }
+.bnav .nav-tab { position: relative; border: 0; background: none; border-radius: 999px; display: grid; place-items: center; color: rgba(255,255,255,.74); cursor: pointer; z-index: 1; transition: transform .42s var(--spring), color .2s; }
+.bnav .nav-tab:active { transform: scale(.9); transition-duration: .08s; }
+.bnav .nav-tab.on { color: #fff; }
+.bnav .nav-tab:focus-visible { outline: 3px solid #f0a65c; outline-offset: -3px; }
+.bnav .ico { width: 25px; height: 25px; display: block; }
+.bnav .ico .f { opacity: 0; transition: opacity .2s; }
+.bnav .ico .o { transition: opacity .2s; }
+.bnav .nav-tab.on .ico .f { opacity: 1; }
+.bnav .nav-tab.on .ico .o { opacity: 0; }
+.bnav-ind { position: absolute; z-index: 0; top: 7px; bottom: 7px; left: 7px; width: calc((100% - 14px) / 5); border-radius: 999px; background: rgba(255,255,255,.16); box-shadow: inset 0 0 0 1px rgba(255,255,255,.10); transform: translateX(calc(var(--i, 0) * 100%)); transition: transform .55s var(--spring), opacity .2s; }
+.bnav-ind.off { opacity: 0; }
+.bnav .nbadge { position: absolute; top: 4px; left: calc(50% + 4px); min-width: 19px; height: 19px; padding: 0 5px; border-radius: 999px; background: #e5262f; color: #fff; font-size: 11px; font-weight: 800; line-height: 19px; text-align: center; box-shadow: 0 0 0 2px #0f3b22; font-variant-numeric: tabular-nums; }
+.bnav .ndot { position: absolute; top: 9px; left: calc(50% + 7px); width: 9px; height: 9px; border-radius: 50%; background: #3ddc7a; box-shadow: 0 0 0 2px #0f3b22; }
+.bnav .ndot-live { background: #ffb547; }
+.bnav .ndot-live::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: inherit; animation: ping 1.6s ease-out infinite; }
+@keyframes ping { from { transform: scale(1); opacity: .7; } to { transform: scale(2.4); opacity: 0; } }
+.add-btn, .stepper button, .cat-side button, .cart-bar { -webkit-tap-highlight-color: transparent; touch-action: manipulation; transition: transform .42s var(--spring), opacity .15s; }
+.add-btn:active, .stepper button:active, .cat-tile:active { transform: scale(.94); transition-duration: .08s; }
+.cat-tile { transition: transform .42s var(--spring); }
+.add-btn { position: relative; overflow: hidden; }
+.cart-bar:active { transform: translateX(-50%) scale(.97); transition-duration: .08s; }
+.cart-bar.pop-in { animation: cartbar-in .45s var(--spring); }
+@keyframes cartbar-in { from { transform: translateX(-50%) translateY(16px); opacity: 0; } to { transform: translateX(-50%) translateY(0); opacity: 1; } }
+.pin-input { letter-spacing: .9em; padding-left: .9em; }

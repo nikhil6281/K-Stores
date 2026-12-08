@@ -67,7 +67,7 @@ test('staff records, admins list and OTP stores are protected', async () => {
   assert.equal((await asUser(s, 'PUT', 'staff/w_suresh/roleKey', { body: 'admin' })).status, 401, 'no self-promotion');
   assert.equal((await asUser(s, 'PUT', 'admins/w_suresh', { body: true })).status, 401);
   assert.equal((await asUser(s, 'GET', 'admins')).status, 401, 'admin list not enumerable');
-  for (const p of ['deliveryOtps', 'whatsappOtps', 'orderConfirmationOtps', 'emailOtps', 'upiRefs', 'rateLimits']) {
+  for (const p of ['deliveryOtps', 'customerPins', 'emailOtps', 'upiRefs', 'rateLimits']) {
     assert.equal((await asUser(await tok('owner_demo'), 'GET', p)).status, 401, p);
   }
 });

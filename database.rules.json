@@ -185,10 +185,6 @@
       ".read": false,
       ".write": false
     },
-    "orderConfirmationOtps": {
-      ".read": false,
-      ".write": false
-    },
     "deliveryOtps": {
       ".read": false,
       ".write": false
@@ -205,19 +201,16 @@
       ".read": false,
       ".write": false
     },
-    "whatsappOtps": {
-      ".read": false,
-      ".write": false,
-      ".indexOn": [
-        "expiresAt"
-      ]
-    },
     "emailOtps": {
       ".read": false,
       ".write": false,
       ".indexOn": [
         "expiresAt"
       ]
+    },
+    "customerPins": {
+      ".read": false,
+      ".write": false
     },
     "rateLimits": {
       ".read": false,

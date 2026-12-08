@@ -37,9 +37,17 @@ export async function call(path, { token, body, method, app: a, ip } = {}) {
   return { status: res.status, data, headers: res.headers };
 }
 
-export function lastCode(phone10, purpose) {
-  const m = [...outbox].reverse().find(o => o.phone10 === phone10 && (!purpose || o.purpose === purpose));
+/** Last staff email sign-in code the API "sent" (dev outbox). */
+export function lastEmailCode(email) {
+  const m = [...outbox].reverse().find(o => o.email === email);
   return m && m.code;
+}
+
+/** The delivery code exactly as the customer sees it in the app (Orders → Show delivery code). */
+export async function deliveryCode(pushKey, c = CUSTOMER) {
+  const r = await call('/api/order/delivery-code', { token: await customerToken(c), body: { pushKey } });
+  if (r.status !== 200) throw new Error('delivery-code ' + JSON.stringify(r.data));
+  return r.data.code;
 }
 
 /** Client-side REST access to the emulator as a given signed-in user (rules enforced). */

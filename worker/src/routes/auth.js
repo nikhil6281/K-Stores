@@ -1,6 +1,11 @@
-// Login endpoints: WhatsApp/SMS phone OTP (customers and staff), email OTP (staff), staff account linking.
+// Login endpoints: customer phone + 4-digit PIN, staff email code / Google, staff account linking.
+// No WhatsApp or SMS codes are used anywhere.
 import { json, roleOf, ROLE_PERMS, ROLE_LABELS } from '../app.js';
 import { fail, phone10, sha256Hex, hmacHex, randomHex, randomOtp6, constantTimeEqual, cleanText } from '../lib/util.js';
+
+const PIN_MAX_FAILS = 5;
+const PIN_LOCK_MS = 15 * 60000;
+const WEAK_PINS = new Set(['0000', '1111', '2222', '3333', '4444', '5555', '6666', '7777', '8888', '9999', '1234', '4321', '0123', '9876']);
 import { rateLimit } from '../lib/ratelimit.js';
 
 /** Stable customer uid for a phone login (unchanged from the original scheme, so existing accounts keep their data). */
@@ -8,82 +13,77 @@ export async function phoneUid(p10) {
   return 'usr_p_' + (await sha256Hex(`91${p10}`)).slice(0, 20);
 }
 
-function reviewerMatch(env, p10, code) {
-  // Optional Google Play review account. Disabled unless BOTH secrets are set. Never hard-coded.
-  const rp = phone10(env.REVIEWER_PHONE || '');
-  const rc = String(env.REVIEWER_OTP || '');
-  if (!rp || !/^\d{6}$/.test(rc) || rp !== p10) return null;
-  return code === undefined ? true : constantTimeEqual(code, rc);
-}
-
 export function authRoutes(api) {
-  const sendPaths = ['/api/auth/whatsapp/send-otp', '/api/send-whatsapp-otp', '/api/send-otp'];
-  const verifyPaths = ['/api/auth/whatsapp/verify-otp', '/api/verify-whatsapp-otp', '/api/verify-otp'];
-  for (const p of sendPaths) api.post(p, sendPhoneOtp);
-  for (const p of verifyPaths) api.post(p, verifyPhoneOtp);
+  api.post('/api/auth/phone/check', checkPhone);
+  api.post('/api/auth/phone/login', pinLogin);
+  // Old WhatsApp code endpoints: tell outdated app copies to refresh.
+  for (const p of ['/api/auth/whatsapp/send-otp', '/api/send-whatsapp-otp', '/api/send-otp', '/api/auth/whatsapp/verify-otp', '/api/verify-whatsapp-otp', '/api/verify-otp']) {
+    api.post(p, () => fail(410, 'LOGIN_CHANGED', 'Sign-in has changed: no code is needed any more. Please refresh the page or update the app.'));
+  }
   api.post('/api/send-email-otp', sendEmailOtp);
   api.post('/api/verify-email-otp', verifyEmailOtp);
   api.post('/api/worker/verify-staff', verifyStaff);
 }
 
-async function sendPhoneOtp(ctx) {
-  const p10 = phone10(ctx.body.phone || ctx.body.phoneNumber);
-  if (!p10) fail(400, 'INVALID_PHONE', 'Please enter a valid 10-digit mobile number.');
-  await rateLimit(ctx, 'otp-ip', ctx.ip, 20, 3600, 'Too many code requests from this network. Please try again later.');
-  if (reviewerMatch(ctx.env, p10)) return json({ success: true, message: 'Code sent', method: 'whatsapp' });
-
-  const id = (await sha256Hex(`91${p10}`)).slice(0, 32);
-  const prev = await ctx.db.get(`whatsappOtps/${id}`);
-  if (prev && ctx.nowMs - (prev.createdAt || 0) < 30000) {
-    fail(429, 'RATE_LIMITED', `Please wait ${Math.ceil((30000 - (ctx.nowMs - prev.createdAt)) / 1000)} seconds before requesting a new code.`);
-  }
-  const inWindow = prev && ctx.nowMs - (prev.windowStart || 0) < 15 * 60000;
-  const count = inWindow ? (prev.requestCount || 0) : 0;
-  if (count >= 3) fail(429, 'RATE_LIMITED', 'Too many code requests. Please wait 15 minutes and try again.');
-  const code = randomOtp6();
-  const salt = randomHex(16);
-  await ctx.db.put(`whatsappOtps/${id}`, {
-    hash: await hmacHex(salt, code), salt, createdAt: ctx.nowMs, expiresAt: ctx.nowMs + 5 * 60000,
-    attempts: 0, requestCount: count + 1, windowStart: inWindow ? prev.windowStart : ctx.nowMs
-  });
-  const sent = await ctx.sendOtp(p10, code, 'login');
-  if (!sent.success) {
-    await ctx.db.remove(`whatsappOtps/${id}`).catch(() => {});
-    fail(502, 'OTP_SEND_FAILED', 'We could not send the code right now. Please try again in a minute or call the store.');
-  }
-  return json({ success: true, message: sent.method === 'sms' ? 'Code sent by SMS' : 'Code sent on WhatsApp', method: sent.method });
+function pinSecret(env, salt) {
+  if (!env.OTP_SEAL_KEY) fail(500, 'CONFIG', 'Sign-in is not configured. Please contact the store.');
+  return `${env.OTP_SEAL_KEY}:pin:${salt}`;
 }
 
-async function verifyPhoneOtp(ctx) {
+/** Tells the app which sign-in step to show. Never reveals names or addresses. */
+async function checkPhone(ctx) {
   const p10 = phone10(ctx.body.phone || ctx.body.phoneNumber);
-  const code = String(ctx.body.otp || '').trim();
   if (!p10) fail(400, 'INVALID_PHONE', 'Please enter a valid 10-digit mobile number.');
-  if (!/^\d{6}$/.test(code)) fail(400, 'INVALID_FORMAT', 'Please enter the 6-digit code.');
-  await rateLimit(ctx, 'otp-verify-ip', ctx.ip, 40, 3600);
-
-  const reviewer = reviewerMatch(ctx.env, p10, code);
-  if (reviewer === false) fail(400, 'INCORRECT_CODE', 'Incorrect code.');
-  if (reviewer !== true) {
-    const id = (await sha256Hex(`91${p10}`)).slice(0, 32);
-    const rec = await ctx.db.get(`whatsappOtps/${id}`);
-    if (!rec || !rec.hash) fail(400, 'NOT_FOUND', 'Code expired. Please request a new code.');
-    if (ctx.nowMs > rec.expiresAt) { await ctx.db.remove(`whatsappOtps/${id}`); fail(400, 'EXPIRED', 'Code expired. Please request a new code.'); }
-    if (!constantTimeEqual(await hmacHex(rec.salt, code), rec.hash)) {
-      const n = (rec.attempts || 0) + 1;
-      if (n >= 3) { await ctx.db.remove(`whatsappOtps/${id}`); fail(429, 'RATE_LIMITED', 'Too many wrong attempts. Please request a new code.'); }
-      await ctx.db.put(`whatsappOtps/${id}/attempts`, n);
-      fail(400, 'INCORRECT_CODE', `Incorrect code. ${3 - n} attempt(s) left.`);
-    }
-    await ctx.db.remove(`whatsappOtps/${id}`); // single use
-  }
+  await rateLimit(ctx, 'pin-check-ip', ctx.ip, 60, 3600, 'Too many attempts from this network. Please try again later.');
   const uid = await phoneUid(p10);
-  const existing = await ctx.db.get(`users/${uid}/profile`);
+  const [profile, pin] = await Promise.all([ctx.db.get(`users/${uid}/profile`), ctx.db.get(`customerPins/${uid}`)]);
+  return json({ success: true, hasAccount: !!profile, hasPin: !!(pin && pin.hash) });
+}
+
+/**
+ * Customer sign-in with phone + 4-digit PIN. First sign-in (new customer, or an existing customer
+ * from before PINs) sets the PIN; new customers also give their name. 5 wrong PINs lock it for 15 minutes.
+ */
+async function pinLogin(ctx) {
+  const p10 = phone10(ctx.body.phone || ctx.body.phoneNumber);
+  const pin = String(ctx.body.pin || '').trim();
+  if (!p10) fail(400, 'INVALID_PHONE', 'Please enter a valid 10-digit mobile number.');
+  if (!/^\d{4}$/.test(pin)) fail(400, 'INVALID_PIN', 'Enter your 4-digit PIN.');
+  await rateLimit(ctx, 'pin-login-ip', ctx.ip, 40, 3600, 'Too many attempts from this network. Please try again later.');
+  const uid = await phoneUid(p10);
+  const nowIso = new Date(ctx.nowMs).toISOString();
+  const { value: rec, etag } = await ctx.db.getWithEtag(`customerPins/${uid}`);
+  const profile = await ctx.db.get(`users/${uid}/profile`);
+  let pinSet = false, setName = '';
+  if (rec && rec.hash) {
+    if (rec.lockedUntil > ctx.nowMs) fail(423, 'PIN_LOCKED', `Too many wrong PINs. Try again in ${Math.ceil((rec.lockedUntil - ctx.nowMs) / 60000)} min, or call the store to reset your PIN.`);
+    if (!constantTimeEqual(await hmacHex(pinSecret(ctx.env, rec.salt), pin), rec.hash)) {
+      const fails = (rec.fails || 0) + 1;
+      const locked = fails >= PIN_MAX_FAILS;
+      await ctx.db.putIfMatch(`customerPins/${uid}`, { ...rec, fails: locked ? 0 : fails, lockedUntil: locked ? ctx.nowMs + PIN_LOCK_MS : 0 }, etag);
+      if (locked) fail(423, 'PIN_LOCKED', 'Too many wrong PINs. Locked for 15 minutes. Call the store if you forgot your PIN.');
+      fail(400, 'WRONG_PIN', `Wrong PIN. ${PIN_MAX_FAILS - fails} attempt(s) left.`, { attemptsLeft: PIN_MAX_FAILS - fails });
+    }
+    if (rec.fails || rec.lockedUntil) await ctx.db.putIfMatch(`customerPins/${uid}`, { ...rec, fails: 0, lockedUntil: 0 }, etag);
+  } else {
+    if (WEAK_PINS.has(pin)) fail(400, 'WEAK_PIN', 'That PIN is too easy to guess. Choose a different 4-digit PIN.');
+    const name = cleanText(ctx.body.name, 60);
+    if (!profile && name.length < 2) fail(400, 'NAME_REQUIRED', 'Please enter your name.');
+    const salt = randomHex(16);
+    const ok = await ctx.db.createIfAbsent(`customerPins/${uid}`, { hash: await hmacHex(pinSecret(ctx.env, salt), pin), salt, setAt: ctx.nowMs, fails: 0, lockedUntil: 0 });
+    if (!ok) fail(409, 'RETRY', 'Please try again.');
+    pinSet = true;
+    if (!profile || !profile.name) setName = name;
+  }
   await ctx.db.patch(`users/${uid}/profile`, {
-    uid, phone: `+91${p10}`, phoneVerified: true, role: (existing && existing.role) || 'customer',
-    updatedAt: new Date(ctx.nowMs).toISOString(), ...(existing ? {} : { createdAt: new Date(ctx.nowMs).toISOString() })
+    uid, phone: `+91${p10}`, role: (profile && profile.role) || 'customer', loginMethod: 'pin', updatedAt: nowIso,
+    ...(profile ? {} : { createdAt: nowIso, phoneVerified: false }),
+    ...(setName ? { name: setName } : {})
   });
-  const customToken = await ctx.mintCustomToken(uid, { ssPhone: `+91${p10}` });
-  return json({ success: true, customToken, uid, phone: `+91${p10}` });
+  if (pinSet) await ctx.audit(profile ? 'CUSTOMER_PIN_SET' : 'CUSTOMER_REGISTERED', { actorRole: 'customer', details: `uid ${uid}` });
+  // No phone claim: the number was not verified, so it must not grant staff access (see verifyStaff).
+  const customToken = await ctx.mintCustomToken(uid, { ssLogin: 'pin' });
+  return json({ success: true, customToken, uid, phone: `+91${p10}`, created: !profile, pinSet });
 }
 
 async function sendEmailOtp(ctx) {
@@ -126,7 +126,7 @@ async function verifyEmailOtp(ctx) {
   return json({ success: true, customToken, uid, email });
 }
 
-/** Links a signed-in account to its staff invite (by verified email or phone) and returns the staff profile. */
+/** Links a signed-in account to its staff invite (by verified email only) and returns the staff profile. */
 async function verifyStaff(ctx) {
   const u = ctx.requireUser();
   if ((await ctx.db.get(`admins/${u.uid}`)) === true) {
@@ -135,17 +135,16 @@ async function verifyStaff(ctx) {
   }
   let rec = await ctx.db.get(`staff/${u.uid}`);
   if (!rec) {
-    const p10 = phone10(u.phone);
     const email = u.emailVerified ? String(u.email || '').toLowerCase() : '';
     const all = await ctx.db.get('staff') || {};
     let match = null;
     for (const [k, s] of Object.entries(all)) {
       if (!s || s.linkedUid || !k.startsWith('staff_inv_')) continue; // only unused invites can be linked
-      if ((email && String(s.email || '').toLowerCase() === email) || (p10 && phone10(s.phone) === p10)) { match = [k, s]; break; }
+      if (email && String(s.email || '').toLowerCase() === email) { match = [k, s]; break; }
     }
     if (match) {
       const [k, s] = match;
-      rec = { ...s, roleKey: roleOf(s), linkedKey: k, linkedAt: ctx.nowMs, email: s.email || u.email || '', phone: s.phone || (p10 || '') };
+      rec = { ...s, roleKey: roleOf(s), linkedKey: k, linkedAt: ctx.nowMs, email: s.email || u.email || '', phone: s.phone || '' };
       delete rec.linkedUid;
       await ctx.db.update({ [`staff/${u.uid}`]: rec, [`staff/${k}/linkedUid`]: u.uid, [`staff/${k}/active`]: false });
       await ctx.audit('STAFF_ACCOUNT_LINKED', { staffUid: u.uid, details: `Invite ${k} linked`, actorRole: 'staff' });

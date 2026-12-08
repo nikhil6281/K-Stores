@@ -13,12 +13,11 @@ This release changes the API, the database security rules, the three web apps (c
 
 See `worker/README.md` → *Secrets*. New in this release:
 
-- `OTP_SEAL_KEY` (required, a long random string)
-- `REVIEWER_PHONE` and `REVIEWER_OTP` (optional, for Google Play review only)
+- `OTP_SEAL_KEY` (required, a long random string; never change it after customers set PINs)
 - `RESEND_API_KEY` and `EMAIL_FROM` (optional, staff email sign-in)
 - `FIREBASE_PROJECT_NUMBER` (only if App Check is enforced)
 
-No longer used, delete after the new API is live: `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `OTP_TEST_MODE`.
+No longer used, delete after the new API is live: `WHATSAPP_ACCESS_TOKEN`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `REVIEWER_PHONE`, `REVIEWER_OTP`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `OTP_TEST_MODE`, `FIREBASE_DATABASE_AUTH` (any that exist). The database nodes `whatsappOtps` and `orderConfirmationOtps` can be deleted too.
 
 ## 2. Deploy the API first
 

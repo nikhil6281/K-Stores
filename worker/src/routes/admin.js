@@ -3,6 +3,7 @@ import { json, can, roleOf, STAFF_ROLES, ROLE_LABELS, ROLE_PERMS } from '../app.
 import { fail, cleanText, requireKey, money, phone10, newId } from '../lib/util.js';
 import { loadOrder, orderUpdate, amountDue, canTransition, FINAL_STATUSES } from '../lib/orders.js';
 import { recordDelivery, normalizeUpiRef } from './staff.js';
+import { phoneUid } from './auth.js';
 
 export function adminRoutes(api) {
   const assign = async (ctx) => {
@@ -131,7 +132,7 @@ export function adminRoutes(api) {
     const p10 = b.phone ? phone10(b.phone) : '';
     if (b.phone && !p10) fail(400, 'INVALID_PHONE', 'Enter a valid 10-digit mobile number.');
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail(400, 'INVALID_EMAIL', 'Enter a valid email.');
-    if (!email && !p10) fail(400, 'CONTACT_REQUIRED', 'Enter a mobile number (for WhatsApp login) or an email.');
+    if (!email) fail(400, 'EMAIL_REQUIRED', 'Enter the staff member\'s email (they sign in with Google or an email code).');
     let uid = b.uid ? requireKey(b.uid, 'staff id') : null;
     if (uid) {
       const existing = await ctx.db.get(`staff/${uid}`);
@@ -177,6 +178,19 @@ export function adminRoutes(api) {
   api.post('/api/notify-order-status', async (ctx) => {
     await ctx.requirePerm('staff.pack');
     return json({ success: true, deprecated: true });
+  });
+
+  // A customer forgot their PIN: clear it so they can set a new one at their next sign-in.
+  api.post('/api/admin/customer/reset-pin', async (ctx) => {
+    const a = await ctx.requirePerm('orders.manage');
+    if (!['owner', 'admin'].includes(a.role)) fail(403, 'FORBIDDEN', 'Only the owner or an admin can reset a customer PIN.');
+    const p10 = phone10(ctx.body.phone);
+    if (!p10) fail(400, 'INVALID_PHONE', 'Enter the customer\'s 10-digit mobile number.');
+    const uid = await phoneUid(p10);
+    const had = await ctx.db.get(`customerPins/${uid}`);
+    await ctx.db.remove(`customerPins/${uid}`);
+    await ctx.audit('CUSTOMER_PIN_RESET', { details: `Customer ••${p10.slice(-4)}`, reason: cleanText(ctx.body.reason, 200) || null });
+    return json({ success: true, hadPin: !!had });
   });
 
   api.post('/api/admin/send-offer', async (ctx) => {

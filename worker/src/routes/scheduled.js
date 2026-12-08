@@ -16,7 +16,7 @@ export async function runScheduled(ctx) {
     }
   })());
   // 2. Expired short-lived records.
-  for (const node of ['whatsappOtps', 'emailOtps', 'rateLimits']) {
+  for (const node of ['emailOtps', 'rateLimits']) {
     jobs.push((async () => {
       const recs = await ctx.db.query(node, { orderBy: node === 'rateLimits' ? 'exp' : 'expiresAt', endAt: now - 3600000, limitToFirst: 200 });
       const paths = {};
