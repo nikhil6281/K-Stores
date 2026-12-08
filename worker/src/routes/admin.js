@@ -81,7 +81,7 @@ export function adminRoutes(api) {
     if (!['cash', 'upi', 'split'].includes(p.method)) fail(400, 'INVALID_PAYMENT', 'Record how the customer paid.');
     const cash = money(p.method === 'upi' ? 0 : p.cashAmount), upi = money(p.method === 'cash' ? 0 : p.upiAmount);
     const upiRef = normalizeUpiRef(p.upiRef);
-    if (upi > 0 && !/^[A-Z0-9]{8,35}$/.test(upiRef)) fail(400, 'UPI_REF_REQUIRED', 'Enter the UPI transaction reference.');
+    if (upi > 0 && upiRef && !/^[A-Z0-9]{8,35}$/.test(upiRef)) fail(400, 'INVALID_UPI_REF', 'The UPI reference looks wrong. Check it, or leave it empty.');
     const due = amountDue(order);
     const diffReason = cleanText(p.differenceReason, 200);
     if (Math.abs(cash + upi - due) > 0.009 && diffReason.length < 5) fail(400, 'AMOUNT_MISMATCH', `Amount due is ₹${due}. Explain the difference.`, { amountDue: due });

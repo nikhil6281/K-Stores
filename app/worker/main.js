@@ -14,9 +14,11 @@ const L = {
     checklist: 'Packing checklist', notAvail: 'Not available', undo: 'Undo', left: (n) => `${n} item(s) left to tick`,
     codeSent: (p, c) => `Delivery code sent to ${p}${c ? ' via ' + c : ''}. Ask the customer for the 6-digit code.`, codeNotSent: 'Code could not be sent. The customer can see the code in the Sri Sai app (Orders → Show delivery code). Otherwise call the store.',
     enterCode: 'Customer delivery code', resendCode: 'Resend code', amountDue: 'Collect from customer', howPaid: 'How did the customer pay?', cash: 'Cash', upi: 'UPI', split: 'Cash + UPI',
-    cashAmt: 'Cash received (₹)', upiAmt: 'UPI received (₹)', upiRef: 'UPI transaction ref / UTR (from customer\'s payment screen)', diffReason: 'Why is the amount different?',
-    scanQr: 'Customer scans this official Sri Sai QR', noQr: 'Store UPI QR is not set up. Accept cash, or ask the owner to add the store UPI ID in Admin → Settings.',
-    upiWarn: 'Check the payment on the customer\'s phone: correct amount, paid to Sri Sai, status Successful. A screenshot alone is not proof — the owner verifies every UPI payment.',
+    cashAmt: 'Cash received (₹)', upiAmt: 'UPI amount (₹)', upiRef: 'UPI ref / UTR (optional)', diffReason: 'Why is the amount different?',
+    scanQr: 'Show this QR to the customer — the amount is already filled in', noQr: 'UPI QR is not set up. Take cash, or ask the owner to add the UPI ID in Admin → Settings.',
+    upiWarn: 'Wait until the customer\'s phone shows "Payment successful" for this amount. A screenshot alone is not proof — the owner checks every UPI payment.',
+    upiSeen: 'I saw "Payment successful" on the customer\'s phone', upiSeenNeeded: 'Tick the box after you see "Payment successful" on the customer\'s phone.',
+    cashToCollect: 'Cash to collect', cashGiven: 'Cash given by customer (₹)', exact: 'Exact', giveChange: 'Give back change', noChange: 'Exact amount — no change', shortBy: 'Short by', enterGiven: 'Enter how much cash the customer gave you.',
     complete: 'Complete delivery', delivered: 'Delivered ✓', done: 'Delivery completed and payment recorded.',
     deliveries: 'Deliveries', collected: 'Collected', cashIn: 'Cash with you', upiPending: 'UPI awaiting check', handover: 'Hand over cash', handoverPending: (a) => `Handover of ₹${a} waiting for owner to count and confirm.`,
     handoverAmt: 'Cash you are handing over (₹)', handoverSent: 'Handover request sent. The owner will count and confirm.', history: 'Today\'s deliveries', noRows: 'No deliveries on this day.',
@@ -30,9 +32,11 @@ const L = {
     checklist: 'ప్యాకింగ్ జాబితా', notAvail: 'అందుబాటులో లేదు', undo: 'రద్దు', left: (n) => `ఇంకా ${n} వస్తువులు టిక్ చేయాలి`,
     codeSent: (p, c) => `డెలివరీ కోడ్ ${p} కు పంపాము${c ? ' (' + c + ')' : ''}. కస్టమర్‌ను 6 అంకెల కోడ్ అడగండి.`, codeNotSent: 'కోడ్ పంపలేకపోయాము. కస్టమర్ శ్రీ సాయి యాప్‌లో (ఆర్డర్లు → డెలివరీ కోడ్) చూడవచ్చు. లేకపోతే స్టోర్‌కు కాల్ చేయండి.',
     enterCode: 'కస్టమర్ డెలివరీ కోడ్', resendCode: 'కోడ్ మళ్ళీ పంపు', amountDue: 'కస్టమర్ నుండి తీసుకోవాల్సింది', howPaid: 'కస్టమర్ ఎలా చెల్లించారు?', cash: 'నగదు', upi: 'UPI', split: 'నగదు + UPI',
-    cashAmt: 'నగదు (₹)', upiAmt: 'UPI (₹)', upiRef: 'UPI ట్రాన్సాక్షన్ రెఫ్ / UTR (కస్టమర్ ఫోన్‌లో)', diffReason: 'మొత్తం ఎందుకు తేడా ఉంది?',
-    scanQr: 'కస్టమర్ ఈ అధికారిక శ్రీ సాయి QR స్కాన్ చేయాలి', noQr: 'స్టోర్ UPI QR సెట్ చేయలేదు. నగదు తీసుకోండి లేదా యజమానిని అడగండి.',
-    upiWarn: 'కస్టమర్ ఫోన్‌లో చెల్లింపు చూడండి: సరైన మొత్తం, శ్రీ సాయి కి, Successful. స్క్రీన్‌షాట్ మాత్రమే రుజువు కాదు — ప్రతి UPI ని యజమాని తనిఖీ చేస్తారు.',
+    cashAmt: 'నగదు (₹)', upiAmt: 'UPI మొత్తం (₹)', upiRef: 'UPI రెఫ్ / UTR (ఐచ్ఛికం)', diffReason: 'మొత్తం ఎందుకు తేడా ఉంది?',
+    scanQr: 'ఈ QR కస్టమర్‌కు చూపించండి — మొత్తం ముందే ఉంది', noQr: 'UPI QR సెట్ చేయలేదు. నగదు తీసుకోండి లేదా యజమానిని అడగండి.',
+    upiWarn: 'కస్టమర్ ఫోన్‌లో ఈ మొత్తానికి "Payment successful" వచ్చే వరకు ఆగండి. స్క్రీన్‌షాట్ మాత్రమే రుజువు కాదు — ప్రతి UPI ని యజమాని తనిఖీ చేస్తారు.',
+    upiSeen: 'కస్టమర్ ఫోన్‌లో "Payment successful" చూశాను', upiSeenNeeded: 'కస్టమర్ ఫోన్‌లో "Payment successful" చూసిన తర్వాత టిక్ చేయండి.',
+    cashToCollect: 'తీసుకోవాల్సిన నగదు', cashGiven: 'కస్టమర్ ఇచ్చిన నగదు (₹)', exact: 'సరిగ్గా', giveChange: 'తిరిగి ఇవ్వాల్సిన చిల్లర', noChange: 'సరైన మొత్తం — చిల్లర లేదు', shortBy: 'తక్కువ', enterGiven: 'కస్టమర్ ఎంత నగదు ఇచ్చారో నమోదు చేయండి.',
     complete: 'డెలివరీ పూర్తి చేయి', delivered: 'డెలివరీ అయింది ✓', done: 'డెలివరీ పూర్తయింది, చెల్లింపు నమోదైంది.',
     deliveries: 'డెలివరీలు', collected: 'వసూలు', cashIn: 'మీ వద్ద నగదు', upiPending: 'తనిఖీ కావాల్సిన UPI', handover: 'నగదు అప్పగించు', handoverPending: (a) => `₹${a} అప్పగింత యజమాని నిర్ధారణ కోసం వేచి ఉంది.`,
     handoverAmt: 'అప్పగిస్తున్న నగదు (₹)', handoverSent: 'అప్పగింత అభ్యర్థన పంపాము. యజమాని లెక్కించి నిర్ధారిస్తారు.', history: 'ఈరోజు డెలివరీలు', noRows: 'ఈ రోజు డెలివరీలు లేవు.',
@@ -179,21 +183,44 @@ function renderDetail() {
   el.innerHTML = html;
   bindDetail(o);
 }
+const r2 = (n) => Math.round(Number(n) * 100) / 100;
+/** Splits the amount due into the UPI part, the cash part, cash kept and change to give back. */
+function payParts(d, due) {
+  const upi = d.method === 'cash' ? 0 : d.method === 'upi' ? (d.upi === undefined || d.upi === '' ? due : r2(d.upi)) : r2(d.upi || 0);
+  const cashDue = d.method === 'upi' ? 0 : Math.max(0, r2(due - upi));
+  const given = d.method === 'upi' || d.given === undefined || d.given === '' ? NaN : r2(d.given);
+  const cashKept = d.method === 'upi' ? 0 : Number.isFinite(given) ? Math.min(given, cashDue) : NaN;
+  const change = Number.isFinite(given) ? Math.max(0, r2(given - cashDue)) : 0;
+  return { upi, cashDue, given, cashKept, change };
+}
+/** Likely notes a customer hands over for this amount (₹10/50/100/500 rounding). */
+function cashChips(amount) {
+  return [...new Set([10, 50, 100, 500].map(n => Math.ceil(amount / n) * n).filter(v => v > amount))].sort((x, y) => x - y).slice(0, 3);
+}
 function deliveryBlock(o) {
   const d = W.delivery[o._key] || (W.delivery[o._key] = { method: 'cash' });
   const due = Number(o.amountDue ?? o.total) || 0;
   if (!o.arrivedAt) return `<button class="btn btn-accent btn-lg" data-reached="1">📍 ${esc(t('reached'))}</button>`;
   const ch = o.deliveryOtp?.channel;
   const upiId = String(W.settings.merchantUpiId || '').trim();
-  const showQr = d.method !== 'cash';
-  const upiDefault = d.method === 'split' ? '' : due;
+  const pp = payParts(d, due);
   return `<div class="notice ${ch === 'failed' ? 'notice-warn' : 'notice-info'}">${esc(ch === 'failed' ? t('codeNotSent') : t('codeSent', (o.customer?.phone || '').replace(/^(\d{2})\d{4}/, '$1****'), ch === 'whatsapp' ? 'WhatsApp' : ch === 'sms' ? 'SMS' : ''))}</div>
     <div class="due-box"><div class="k">${esc(t('amountDue'))}</div><div class="v">${rupees(due)}</div></div>
     <div class="card"><div class="card-title">${esc(t('howPaid'))}</div>
       <div class="pm">${['cash', 'upi', 'split'].map(m => `<button data-pm="${m}" class="${d.method === m ? 'on' : ''}">${m === 'cash' ? '💵' : m === 'upi' ? '📱' : '💵+📱'}<br>${esc(t(m))}</button>`).join('')}</div>
-      ${showQr ? (upiId ? `<div class="mt"><div class="small strong center mb">${esc(t('scanQr'))}</div><div class="qr" id="qrBox"></div><div class="tiny muted center mt">${esc(W.settings.merchantUpiName || 'Sri Sai')} · ${esc(upiId)}</div></div>` : `<div class="notice notice-warn mt">${esc(t('noQr'))}</div>`) : ''}
-      ${d.method !== 'upi' ? `<label class="field mt"><span>${esc(t('cashAmt'))}</span><input id="pCash" inputmode="decimal" value="${esc(d.cash ?? (d.method === 'cash' ? due : ''))}"></label>` : ''}
-      ${d.method !== 'cash' ? `<label class="field"><span>${esc(t('upiAmt'))}</span><input id="pUpi" inputmode="decimal" value="${esc(d.upi ?? upiDefault)}"></label><label class="field"><span>${esc(t('upiRef'))}</span><input id="pRef" autocomplete="off" autocapitalize="characters" maxlength="35" value="${esc(d.ref || '')}"></label><div class="notice notice-warn small">${esc(t('upiWarn'))}</div>` : ''}
+      ${d.method !== 'cash' ? `<div class="pay-part mt">
+        ${upiId ? `<div class="small strong center mb">${esc(t('scanQr'))}</div><div class="qr" id="qrBox"></div><div class="tiny muted center mt">${esc(W.settings.merchantUpiName || 'Sri Sai')} · ${esc(upiId)}</div>` : `<div class="notice notice-warn">${esc(t('noQr'))}</div>`}
+        <label class="field mt"><span>${esc(t('upiAmt'))}</span><input id="pUpi" inputmode="decimal" value="${esc(d.upi ?? (d.method === 'upi' ? due : ''))}"></label>
+        <div class="notice notice-warn small">${esc(t('upiWarn'))}</div>
+        <label class="seen-row"><input type="checkbox" id="pSeen" ${d.seen ? 'checked' : ''}> <span>${esc(t('upiSeen'))}</span></label>
+        <label class="field mt"><span>${esc(t('upiRef'))}</span><input id="pRef" autocomplete="off" autocapitalize="characters" maxlength="35" value="${esc(d.ref || '')}"></label>
+      </div>` : ''}
+      ${d.method !== 'upi' ? `<div class="pay-part mt">
+        <div class="bill-row"><span class="strong">💵 ${esc(t('cashToCollect'))}</span><b id="cashDue">${rupees(pp.cashDue)}</b></div>
+        <label class="field mt"><span>${esc(t('cashGiven'))}</span><input id="pGiven" inputmode="decimal" placeholder="0" value="${esc(d.given ?? '')}"></label>
+        <div class="cash-chips" id="cashChips"></div>
+        <div class="change-box" id="changeBox" hidden></div>
+      </div>` : ''}
       <label class="field mt" id="diffWrap" hidden><span>${esc(t('diffReason'))}</span><input id="pDiff" maxlength="200" value="${esc(d.diff || '')}"></label>
     </div>
     <div class="card"><label class="field"><span>🔐 ${esc(t('enterCode'))}</span><input id="pOtp" class="otp-input" inputmode="numeric" maxlength="6" autocomplete="off" value="${esc(d.otp || '')}"></label>
@@ -237,27 +264,49 @@ function bindDetail(o) {
   const due = Number(o.amountDue ?? o.total) || 0;
   const keep = () => {
     const v = (id) => el.querySelector(id)?.value;
-    if (el.querySelector('#pCash')) d.cash = v('#pCash');
+    if (el.querySelector('#pGiven')) d.given = v('#pGiven');
     if (el.querySelector('#pUpi')) d.upi = v('#pUpi');
+    if (el.querySelector('#pSeen')) d.seen = el.querySelector('#pSeen').checked;
     if (el.querySelector('#pRef')) d.ref = v('#pRef');
     if (el.querySelector('#pDiff')) d.diff = v('#pDiff');
     if (el.querySelector('#pOtp')) d.otp = v('#pOtp');
-    const cash = d.method === 'upi' ? 0 : Number(d.cash || 0), upi = d.method === 'cash' ? 0 : Number(d.upi || 0);
-    const dw = el.querySelector('#diffWrap'); if (dw) dw.hidden = Math.abs(cash + upi - due) < 0.01;
-    const qb = el.querySelector('#qrBox'); if (qb) { const amt = d.method === 'split' ? upi : (upi || due); if (amt > 0) { if (qb.dataset.amt !== String(amt)) { qb.innerHTML = upiQrSvg(amt, o.id); qb.dataset.amt = String(amt); } } else qb.innerHTML = '<span class="small muted">Enter UPI amount</span>'; }
+    const pp = payParts(d, due);
+    const cd = el.querySelector('#cashDue'); if (cd) cd.textContent = rupees(pp.cashDue);
+    const chips = el.querySelector('#cashChips');
+    if (chips && chips.dataset.amt !== String(pp.cashDue)) {
+      chips.dataset.amt = String(pp.cashDue);
+      chips.innerHTML = pp.cashDue > 0 ? [pp.cashDue, ...cashChips(pp.cashDue)].map((n, i) => `<button type="button" data-given="${n}">${i === 0 ? esc(t('exact')) + ' ' : ''}${rupees(n)}</button>`).join('') : '';
+      chips.querySelectorAll('[data-given]').forEach(c => c.onclick = () => { const i = el.querySelector('#pGiven'); i.value = c.dataset.given; keep(); });
+    }
+    const cb = el.querySelector('#changeBox');
+    if (cb) {
+      cb.hidden = !Number.isFinite(pp.given);
+      if (Number.isFinite(pp.given)) {
+        const short = r2(pp.cashDue - pp.given);
+        cb.className = 'change-box ' + (short > 0.009 ? 'short' : 'ok');
+        cb.innerHTML = short > 0.009 ? `<div class="k">${esc(t('shortBy'))}</div><div class="v">${rupees(short)}</div>` : pp.change > 0.009 ? `<div class="k">${esc(t('giveChange'))}</div><div class="v">${rupees(pp.change)}</div>` : `<div class="k">✓ ${esc(t('noChange'))}</div>`;
+      }
+    }
+    const kept = (Number.isFinite(pp.cashKept) ? pp.cashKept : (d.method === 'upi' ? 0 : pp.cashDue)) + pp.upi;
+    const dw = el.querySelector('#diffWrap'); if (dw) dw.hidden = Math.abs(kept - due) < 0.01;
+    const qb = el.querySelector('#qrBox'); if (qb) { const amt = pp.upi; if (amt > 0) { if (qb.dataset.amt !== String(amt)) { qb.innerHTML = upiQrSvg(amt, o.id); qb.dataset.amt = String(amt); } } else { qb.innerHTML = '<span class="small muted">Enter UPI amount</span>'; qb.dataset.amt = ''; } }
   };
-  el.querySelectorAll('#pCash,#pUpi,#pRef,#pDiff,#pOtp').forEach(i => i.addEventListener('input', () => { if (i.id === 'pOtp') i.value = i.value.replace(/\D/g, '').slice(0, 6); if (i.id === 'pRef') i.value = i.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); keep(); }));
-  el.querySelectorAll('[data-pm]').forEach(b => b.onclick = () => { keep(); d.method = b.dataset.pm; d.cash = undefined; d.upi = undefined; renderDetail(); });
+  el.querySelectorAll('#pGiven,#pUpi,#pRef,#pDiff,#pOtp,#pSeen').forEach(i => i.addEventListener(i.type === 'checkbox' ? 'change' : 'input', () => { if (i.id === 'pOtp') i.value = i.value.replace(/\D/g, '').slice(0, 6); if (i.id === 'pRef') i.value = i.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); keep(); }));
+  el.querySelectorAll('[data-pm]').forEach(b => b.onclick = () => { keep(); d.method = b.dataset.pm; d.given = undefined; d.upi = undefined; d.seen = false; renderDetail(); });
   keep();
   el.querySelector('[data-complete]')?.addEventListener('click', (ev) => busy(ev.currentTarget, async () => {
     keep();
-    const payment = { method: d.method, cashAmount: d.method === 'upi' ? 0 : Number(d.cash || 0), upiAmount: d.method === 'cash' ? 0 : Number(d.upi || 0), upiRef: d.ref || '', differenceReason: d.diff || '' };
+    const pp = payParts(d, due);
+    if (d.method !== 'upi' && pp.cashDue > 0 && !Number.isFinite(pp.given)) { toast(t('enterGiven'), 'warn'); el.querySelector('#pGiven')?.focus(); return; }
+    if (d.method !== 'cash' && pp.upi > 0 && !d.seen) { toast(t('upiSeenNeeded'), 'warn'); return; }
+    const cashKept = d.method === 'upi' ? 0 : (Number.isFinite(pp.cashKept) ? pp.cashKept : 0);
+    const payment = { method: d.method, cashAmount: cashKept, cashTendered: d.method === 'upi' || !Number.isFinite(pp.given) ? null : pp.given, upiAmount: pp.upi, upiRef: d.ref || '', differenceReason: d.diff || '' };
     if (!/^\d{6}$/.test(d.otp || '')) { toast(W.lang === 'te' ? '6 అంకెల కోడ్ నమోదు చేయండి' : 'Enter the 6-digit code from the customer', 'warn'); return; }
     try {
       await api('/api/staff/order/complete', { body: { pushKey: key, otp: d.otp, payment } });
       delete W.delivery[key];
       detailSheet?.close();
-      const ok = sheet({ title: '', body: `<div class="center"><div style="font-size:60px">✅</div><h2>${esc(t('delivered'))}</h2><p class="mt">#${esc(o.id)} · ${rupees(payment.cashAmount + payment.upiAmount)}</p><p class="small muted mt">${esc(t('done'))}</p><button class="btn btn-primary btn-lg btn-block mt-l" id="okDone">OK</button></div>` });
+      const ok = sheet({ title: '', body: `<div class="center"><div style="font-size:60px">✅</div><h2>${esc(t('delivered'))}</h2><p class="mt">#${esc(o.id)} · ${rupees(payment.cashAmount + payment.upiAmount)}</p>${payment.cashTendered > payment.cashAmount ? `<p class="strong mt">${esc(t('giveChange'))}: ${rupees(payment.cashTendered - payment.cashAmount)}</p>` : ''}<p class="small muted mt">${esc(t('done'))}</p><button class="btn btn-primary btn-lg btn-block mt-l" id="okDone">OK</button></div>` });
       ok.body.querySelector('#okDone').onclick = () => ok.close();
     } catch (e) {
       if (e.code === 'INVALID_OTP' || e.code === 'OTP_EXPIRED') { d.otp = ''; const i = el.querySelector('#pOtp'); if (i) { i.value = ''; i.focus(); } }

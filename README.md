@@ -13,7 +13,7 @@ Three web apps, an API and an Android wrapper:
 | Android app (Capacitor) | `android/`, `capacitor.config.ts` | |
 | Policy pages | `*-policy.html`, `terms.html`, `delete-account.html`, `contact-us.html`, `about-us.html` | |
 
-Payments are **Pay on Delivery** only: cash, or UPI paid to the store's own UPI ID at the door. The worker records the method and the UPI reference, and the admin checks it. No payment gateway is used.
+Payments are **Pay on Delivery** only: cash (the worker app shows the change to give back), or UPI to the owner's UPI ID by a QR with the amount filled in. The owner checks UPI payments in the bank app. No payment gateway is used.
 
 ## Develop locally
 

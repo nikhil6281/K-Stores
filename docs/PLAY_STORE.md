@@ -38,7 +38,7 @@ Play requires account deletion both inside the app and through a web link.
 Use these answers for the rest of the form:
 
 - **Shared with third parties:** No. The phone number goes to Meta (WhatsApp) and, as a fallback, Twilio only to deliver the login code. Firebase (Google), Cloudflare and Resend process data on the store's behalf as service providers, which Play counts as not "sharing".
-- **Payment information:** Not collected. Payment happens at the door. The app stores only the amount, the method (cash or UPI) and the UPI transaction reference that the worker enters.
+- **Payment information:** Not collected. Payment happens at the door. The app stores only the amount, the method (cash or UPI), the cash given and change returned, and a UPI transaction reference if the worker enters one.
 - **Encrypted in transit:** Yes (HTTPS).
 - **Users can request deletion:** Yes, with the link from section 2.
 - **Analytics or advertising SDKs:** None in the web code.
@@ -49,7 +49,7 @@ Use these answers for the rest of the form:
 
 - **Privacy policy:** `https://srisaistores.in/privacy-policy.html`, also linked from the app's Account screen.
 - **Contact:** the email and phone in the listing must match `contact-us.html`.
-  - **Owner:** the support and grievance email uses `@srisai.in`, but the website is `srisaistores.in`. Confirm that this mailbox exists and is read.
+  - Support and grievance email on the site: `nickeygonu@gmail.com`, shown alongside the older `@srisai.in` addresses. Use `nickeygonu@gmail.com` as the Play Console contact email.
 - **Reviewer access.** Set `REVIEWER_PHONE` and `REVIEWER_OTP` as API secrets, and give the same pair to Google in Play Console → App access. Delete both secrets after approval.
 - **Financial features declaration:** answer that the app has no in-app payments. Orders are paid on delivery. There is no wallet, credit or loan.
 - **Content rating, target audience (not children) and news app (no):** Owner fills these in.

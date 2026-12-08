@@ -227,13 +227,23 @@ async function completeDelivery(ctx) {
   if (method === 'split' && (cash <= 0 || upi <= 0)) fail(400, 'INVALID_AMOUNT', 'For split payment enter both cash and UPI amounts.');
   const collected = money(cash + upi);
   const upiRef = normalizeUpiRef(p.upiRef);
-  if (upi > 0 && !/^[A-Z0-9]{8,35}$/.test(upiRef)) fail(400, 'UPI_REF_REQUIRED', 'Enter the UPI transaction reference (UTR / ref number, at least 8 characters) shown on the customer\'s payment screen.');
+  // The UPI reference is optional (the owner matches UPI payments in the bank app by amount and time);
+  // when given it must look like a real reference and may not be reused on another order.
+  if (upi > 0 && upiRef && !/^[A-Z0-9]{8,35}$/.test(upiRef)) fail(400, 'INVALID_UPI_REF', 'The UPI reference looks wrong. Check it on the customer\'s payment screen, or leave it empty.');
+  // Cash handed over by the customer and change returned (for the worker's cash count).
+  let cashTendered = null, changeGiven = null;
+  if (cash > 0 && p.cashTendered !== undefined && p.cashTendered !== null && p.cashTendered !== '') {
+    cashTendered = money(p.cashTendered);
+    if (!Number.isFinite(cashTendered) || cashTendered < cash) fail(400, 'INVALID_AMOUNT', 'Cash given by the customer cannot be less than the cash kept.');
+    if (cashTendered > cash + 2000) fail(400, 'INVALID_AMOUNT', 'Cash given by the customer looks wrong. Please check.');
+    changeGiven = money(cashTendered - cash);
+  }
   const shortReason = cleanText(p.differenceReason, 200);
   if (Math.abs(collected - due) > 0.009 && shortReason.length < 5) {
     fail(400, 'AMOUNT_MISMATCH', `Amount due is ₹${due} but you entered ₹${collected}. Enter the correct amount or explain the difference.`, { amountDue: due });
   }
   if (collected > due * 2 + 100) fail(400, 'AMOUNT_MISMATCH', 'Collected amount looks wrong. Please check.');
-  if (upi > 0) {
+  if (upi > 0 && upiRef) {
     const used = await ctx.db.get(`upiRefs/${upiRef}`);
     if (used && used.orderKey !== key) fail(409, 'DUPLICATE_UPI_REF', 'This UPI reference number was already used for another order. Check the customer\'s payment screen.');
   }
@@ -262,14 +272,14 @@ async function completeDelivery(ctx) {
   const consumed = await ctx.db.putIfMatch(`deliveryOtps/${key}`, null, etag);
   if (!consumed.ok) fail(409, 'RETRY', 'This code was just used or changed. Please refresh.');
 
-  return json(await recordDelivery(ctx, { key, order, worker: workerInfo(a), cash, upi, upiRef, due, method, differenceReason: shortReason, otpVerified: true }));
+  return json(await recordDelivery(ctx, { key, order, worker: workerInfo(a), cash, upi, upiRef, due, method, differenceReason: shortReason, otpVerified: true, cashTendered, changeGiven }));
 }
 
 /** Shared by worker completion and owner override. Writes the immutable ledger entry + delivered status. */
-export async function recordDelivery(ctx, { key, order, worker, cash, upi, upiRef, due, method, differenceReason, otpVerified, override }) {
+export async function recordDelivery(ctx, { key, order, worker, cash, upi, upiRef, due, method, differenceReason, otpVerified, override, cashTendered = null, changeGiven = null }) {
   const nowIso = new Date(ctx.nowMs).toISOString();
   // Reserve the UPI reference globally (duplicate references are rejected).
-  if (upi > 0) {
+  if (upi > 0 && upiRef) {
     const ok = await ctx.db.createIfAbsent(`upiRefs/${upiRef}`, { orderKey: key, orderId: order.id, workerUid: worker.uid, amount: upi, at: ctx.nowMs });
     if (!ok) {
       const prev = await ctx.db.get(`upiRefs/${upiRef}`);
@@ -282,7 +292,7 @@ export async function recordDelivery(ctx, { key, order, worker, cash, upi, upiRe
   const entry = {
     orderKey: key, orderId: order.id, workerUid: worker.uid, workerName: worker.name,
     customerName: order.customer?.name || '', orderTotal: Number(order.total || 0), amountDue: due,
-    collected: money(cash + upi), cash, upi, upiRef: upi > 0 ? upiRef : null, method,
+    collected: money(cash + upi), cash, upi, upiRef: upi > 0 && upiRef ? upiRef : null, method, cashTendered, changeGiven,
     difference: money(cash + upi - due), differenceReason: differenceReason || null,
     otpVerified, override: override || null,
     deliveredAt: ctx.nowMs, deliveredAtIso: nowIso, date: istDate(ctx.nowMs),
@@ -297,7 +307,7 @@ export async function recordDelivery(ctx, { key, order, worker, cash, upi, upiRe
   const fields = {
     status: 'delivered', deliveredAt: nowIso, deliveredAtMs: ctx.nowMs, deliveredByUid: worker.uid, deliveredByName: worker.name,
     otpVerified, paymentStatus: 'cod_collected', codCollected: entry.collected, codCollectedAt: nowIso,
-    paymentCollection: { method, cash, upi, upiRef: entry.upiRef, collected: entry.collected, recordedAt: ctx.nowMs },
+    paymentCollection: { method, cash, upi, upiRef: entry.upiRef, cashTendered, changeGiven, collected: entry.collected, recordedAt: ctx.nowMs },
     deliveryIssue: order.deliveryIssue ? { ...order.deliveryIssue, open: false } : null,
     ...(override ? { deliveredWithoutOtp: true, overrideReason: override.reason } : {})
   };

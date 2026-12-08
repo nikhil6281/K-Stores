@@ -48,7 +48,7 @@ Rollback: paste the rules saved in step 0 into the console and click *Publish*.
 
 Sign in to `/admin` as the owner and set:
 
-- **Store UPI ID (merchant).** Required. The worker app shows a QR for this UPI ID only. Until it is set, workers cannot record UPI payments. Use the store's business UPI ID, never a worker's personal one.
+- **Your UPI ID** (Settings → "UPI for customer payments"). Required. When the customer pays by UPI, the worker shows a QR for this UPI ID with the order amount already filled in, so UPI money comes straight to you. Use your own (owner) or shop UPI ID, never a worker's. Until it is set, workers can only take cash.
 - Delivery fee, free-delivery threshold, minimum order, delivery PIN codes, store open/closed, announcement.
 
 Then open **Staff** and check every existing worker's role. Workers who were added before this release and have no role are treated as **Delivery**. Give Admin, Manager or Cashier roles explicitly.
@@ -92,7 +92,7 @@ Then open `android/` in Android Studio, raise `versionCode`, and build a signed 
 1. Customer: sign in, add 2 items, place a Pay on Delivery order, confirm the order code, see it in *Orders*.
 2. Worker: go on shift, claim the order, tick the packing list, mark packed and out for delivery, mark reached.
 3. Customer: open the order and read the delivery code.
-4. Worker: choose UPI, scan the store QR, enter the reference and the delivery code, complete.
+4. Worker: choose UPI, show the QR (pay a small test amount yourself or cancel instead), tick "Payment successful", enter the delivery code and complete. Also try Cash: enter ₹100 given and check the change shown.
 5. Admin: Finance → UPI checks → verify; Workers & cash → confirm the handover.
 6. Admin: Reports → download today's orders and check that it opens.
 

@@ -178,7 +178,7 @@ export function financeRoutes(api) {
       [`upiReconciliations/${key}/history/${hid}`]: { from: prev?.status || 'pending', to: status, by: a.name, at: ctx.nowMs, note }
     });
     await ctx.audit(`UPI_${status.toUpperCase()}`, { orderId: c.orderId, orderKey: key, staffUid: c.workerUid, amount: c.upi, details: note });
-    if (status === 'flagged') await ctx.alert('upi_flagged', `UPI ₹${c.upi} (ref ${c.upiRef}) on order #${c.orderId} by ${c.workerName} was flagged: ${note}`, { severity: 'high', orderKey: key, workerUid: c.workerUid });
+    if (status === 'flagged') await ctx.alert('upi_flagged', `UPI ₹${c.upi}${c.upiRef ? ` (ref ${c.upiRef})` : ''} on order #${c.orderId} by ${c.workerName} was flagged: ${note}`, { severity: 'high', orderKey: key, workerUid: c.workerUid });
     return json({ success: true });
   });
 
@@ -242,7 +242,7 @@ async function reports(ctx) {
       rows = colls.map(c => [ist(c.deliveredAt), c.orderId, c.workerName, c.amountDue, c.cashEff, c.upiEff, money(c.cashEff + c.upiEff), c.upiRef || '', upiSt(c), c.otpVerified ? 'Yes' : 'No (owner override)', c.difference, c.differenceReason || '', c.adjustments.length ? 'Yes' : '']);
     } else if (type === 'upi') {
       headers = ['Collected (IST)', 'Order ID', 'Worker', 'UPI amount', 'UPI ref', 'Status', 'Reconciled by', 'Note'];
-      rows = colls.filter(c => c.upiEff > 0).map(c => [ist(c.deliveredAt), c.orderId, c.workerName, c.upiEff, c.upiRef, upiSt(c), L.recons[c.orderKey]?.byName || '', L.recons[c.orderKey]?.note || '']);
+      rows = colls.filter(c => c.upiEff > 0).map(c => [ist(c.deliveredAt), c.orderId, c.workerName, c.upiEff, c.upiRef || '', upiSt(c), L.recons[c.orderKey]?.byName || '', L.recons[c.orderKey]?.note || '']);
     } else if (type === 'discrepancies') {
       headers = ['Date (IST)', 'Type', 'Order / Handover', 'Worker', 'Amount', 'Details'];
       rows = [

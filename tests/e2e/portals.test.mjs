@@ -112,11 +112,19 @@ test('worker claims, packs (one item unavailable), delivers with doorstep code a
   await work.waitForSelector('#pOtp', { timeout: 10000 });
   await work.click('[data-pm="upi"]');
   await work.waitForSelector('#qrBox svg');
+  await work.$eval('#qrBox', (e) => e.scrollIntoView({ block: 'center' }));
+  await shot(work, 'worker-upi-qr');
   await work.click('[data-pm="split"]');
   const due = Number((await work.textContent('.due-box .v')).replace(/[^\d.]/g, ''));
-  await work.fill('#pCash', String(due - 20));
   await work.fill('#pUpi', '20');
+  await work.check('#pSeen');
   await work.fill('#pRef', 'utr123456789');
+  // Customer hands over the next ₹100 note for the cash part; the app shows the change to give back.
+  const given = Math.ceil((due - 20 + 1) / 100) * 100;
+  await work.fill('#pGiven', String(given));
+  assert.match(await work.textContent('#changeBox'), new RegExp(String(given - (due - 20))));
+  await work.$eval('#changeBox', (e) => e.scrollIntoView({ block: 'center' }));
+  await shot(work, 'worker-cash-change');
 
   // The customer (not the worker) sees the code in the app; it matches the one sent.
   await cust.goto(BASE + '/?emu=1#orders');
@@ -138,6 +146,8 @@ test('worker claims, packs (one item unavailable), delivers with doorstep code a
   const coll = Object.values(await db.get('collections'))[0];
   assert.equal(coll.cash + coll.upi, due);
   assert.equal(coll.upiRef, 'UTR123456789');
+  assert.equal(coll.cashTendered, given);
+  assert.equal(coll.changeGiven, given - (due - 20));
   assert.equal(coll.otpVerified, true);
   await work.click('.wnav [data-tab="today"]');
   await work.waitForSelector('#hoBtn', { timeout: 10000 });

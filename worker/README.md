@@ -4,7 +4,7 @@ The backend for the Sri Sai customer app, worker portal and admin portal. Every 
 
 - Entry point: `src/index.js` (Cloudflare Worker). The same app runs locally through `scripts/dev/dev-api.mjs` for tests.
 - Data: Firebase Realtime Database, accessed with a service account over REST.
-- Payments: **Pay on Delivery only** (cash or UPI to the store's merchant UPI ID, recorded by the delivery worker and checked by the admin). There is no online payment gateway.
+- Payments: **Pay on Delivery only**: cash (the worker records cash given and change returned) or UPI to the owner's UPI ID through a QR with the amount filled in. The owner checks each UPI payment. There is no online payment gateway.
 - Cron (every 5 minutes): expires orders not confirmed within 15 minutes and releases their stock, deletes expired login codes and rate-limit records, and removes precise GPS points 30 days after delivery.
 
 ## 1. Secrets

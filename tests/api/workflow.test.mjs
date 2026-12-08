@@ -230,9 +230,14 @@ test('cash delivery records one immutable ledger entry; retries do not double co
   const code = lastCode(CUSTOMER.phone, 'delivery');
   const mism = await call('/api/staff/order/complete', { token: o.token, body: { pushKey: o.pushKey, otp: code, payment: { method: 'cash', cashAmount: o.total - 10 } } });
   assert.equal(mism.data.code, 'AMOUNT_MISMATCH', 'short collection needs a reason (and does not burn an OTP attempt)');
-  const r = await call('/api/staff/order/complete', { token: o.token, body: { pushKey: o.pushKey, otp: code, payment: { method: 'cash', cashAmount: o.total } } });
+  const under = await call('/api/staff/order/complete', { token: o.token, body: { pushKey: o.pushKey, otp: code, payment: { method: 'cash', cashAmount: o.total, cashTendered: o.total - 1 } } });
+  assert.equal(under.data.code, 'INVALID_AMOUNT', 'cash given cannot be less than cash kept');
+  const given = Math.ceil((o.total + 1) / 100) * 100;
+  const r = await call('/api/staff/order/complete', { token: o.token, body: { pushKey: o.pushKey, otp: code, payment: { method: 'cash', cashAmount: o.total, cashTendered: given } } });
   assert.equal(r.status, 200);
   assert.equal(r.data.collection.cash, o.total);
+  assert.equal(r.data.collection.cashTendered, given);
+  assert.equal(r.data.collection.changeGiven, given - o.total, 'change returned is recorded');
   assert.equal(r.data.collection.otpVerified, true);
   const again = await call('/api/staff/order/complete', { token: o.token, body: { pushKey: o.pushKey, otp: code, payment: { method: 'cash', cashAmount: o.total } } });
   assert.equal(again.data.alreadyDelivered, true);
@@ -245,11 +250,11 @@ test('cash delivery records one immutable ledger entry; retries do not double co
   assert.equal(w.status, 401);
 });
 
-test('UPI collection needs a reference; duplicate references are rejected', async () => {
+test('UPI reference is optional, must look valid when given, and cannot be reused', async () => {
   const o1 = await readyAtDoor('w_suresh');
   const c1 = lastCode(CUSTOMER.phone, 'delivery');
-  const noRef = await call('/api/staff/order/complete', { token: o1.token, body: { pushKey: o1.pushKey, otp: c1, payment: { method: 'upi', upiAmount: o1.total } } });
-  assert.equal(noRef.data.code, 'UPI_REF_REQUIRED');
+  const badRef = await call('/api/staff/order/complete', { token: o1.token, body: { pushKey: o1.pushKey, otp: c1, payment: { method: 'upi', upiAmount: o1.total, upiRef: 'AB12' } } });
+  assert.equal(badRef.data.code, 'INVALID_UPI_REF');
   const ok = await call('/api/staff/order/complete', { token: o1.token, body: { pushKey: o1.pushKey, otp: c1, payment: { method: 'upi', upiAmount: o1.total, upiRef: '4321 9876 5555' } } });
   assert.equal(ok.status, 200);
   assert.equal(ok.data.collection.upiRef, '432198765555');
@@ -260,6 +265,11 @@ test('UPI collection needs a reference; duplicate references are rejected', asyn
   const split = await call('/api/staff/order/complete', { token: o2.token, body: { pushKey: o2.pushKey, otp: c2, payment: { method: 'split', cashAmount: 50, upiAmount: o2.total - 50, upiRef: 'T2412ABCD99' } } });
   assert.equal(split.status, 200);
   assert.equal(split.data.collection.cash, 50);
+  const o3 = await readyAtDoor('w_ravi');
+  const noRef = await call('/api/staff/order/complete', { token: o3.token, body: { pushKey: o3.pushKey, otp: lastCode(CUSTOMER.phone, 'delivery'), payment: { method: 'upi', upiAmount: o3.total } } });
+  assert.equal(noRef.status, 200, 'UPI without a reference is accepted');
+  assert.equal(noRef.data.collection.upiRef, null);
+  assert.equal(noRef.data.collection.upiStatus, 'pending', 'still waits for the owner to check it');
 });
 
 test('worker summary, handover request and cashier confirmation', async () => {
