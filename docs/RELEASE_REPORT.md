@@ -1,6 +1,13 @@
 # Sri Sai — Release report (Pay on Delivery redesign)
 
-Branch: `claude/vigilant-brahmagupta-phjxwt`. Nothing in this release has been deployed to production; see `docs/DEPLOYMENT.md`.
+Branch: `claude/vigilant-brahmagupta-phjxwt`, merged into `main`.
+
+**Deployed on 2026-12-08:**
+- API: Cloudflare Worker `ra-store-api`, version `5c2363e3-194c-4dfe-8852-dfb1a4d82c5e`, with the new `OTP_SEAL_KEY` secret. Roll back with `npx wrangler rollback` in `worker/`.
+- Database rules: published from `database.rules.json`. The previous rules and a full database export were saved before the change; they are not in the repository because the export holds customer data.
+- Website: built files published to `gh-pages`. The previous source-based site is commit `801c781` on that branch.
+- Cloud Functions: not deployed. Billing is off for the Firebase project, so functions cannot run there; the API sends order notifications.
+- Live check: `node tests/smoke-live.mjs` passes (store, search, cart, checkout, worker and admin portals, policy pages). Real orders still need a sign-in test by the owner.
 
 ## 1. What changed
 

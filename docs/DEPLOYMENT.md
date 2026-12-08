@@ -55,17 +55,21 @@ Then open **Staff** and check every existing worker's role. Workers who were add
 
 ## 5. Deploy the website (customer, worker and admin)
 
+GitHub Pages serves the **`gh-pages` branch** (Settings → Pages → "Deploy from a branch"). The "Deploy K-Stores to GitHub Pages" workflow on `main` builds fine, but its deploy step fails while Pages is set to a branch. Either switch Pages to "GitHub Actions" (then every push to `main` publishes), or publish by hand:
+
 ```bash
 npm ci && npm run build
 ```
-
-`npm run build` builds into `dist/` and publishes `dist/` to the `gh-pages` branch (`scripts/deploy-gh-pages.cjs`). The service worker version is `sri-sai-v30`, so installed copies update on their next visit.
-
-Rollback: push the previous `gh-pages` commit noted in step 0:
-
 ```bash
-git push --force-with-lease origin <previous-commit-id>:gh-pages
+git worktree add ../ghp origin/gh-pages
 ```
+```bash
+cd ../ghp && git rm -rq . && cp -a ../K-Stores/dist/. . && git add -A && git commit -m "Publish site" && git push origin HEAD:gh-pages
+```
+
+`gh-pages` must contain the **built** files from `dist/`, not the source. The service worker version is `sri-sai-v30`, so installed copies update on their next visit.
+
+Rollback: revert the publish commit on `gh-pages` (`git revert <commit>` in the worktree, then push). The last source-based site is commit `801c781`.
 
 ## 6. Deploy Cloud Functions
 
