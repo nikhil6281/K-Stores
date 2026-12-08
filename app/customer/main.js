@@ -78,7 +78,7 @@ function applyCatalog(data) {
     };
   }
   S.categories = {};
-  for (const [id, c] of Object.entries(data.categories || {})) if (c && c.active !== false) S.categories[id] = { id, name: c.name || id, nameTe: c.nameTe || '', icon: c.icon || '🛒', order: Number(c.order || 99) };
+  for (const [id, c] of Object.entries(data.categories || {})) if (c && c.active !== false) S.categories[id] = { id, name: c.name || id, nameTe: c.nameTe || '', icon: c.icon || guessIcon(c.name), order: Number(c.order || 99) };
   S.settings = { ...DEFAULT_SETTINGS, ...(data.settings || {}) };
   S.list = Object.values(S.products).sort((a, b) => (b.inStock - a.inStock) || (a.sortOrder - b.sortOrder) || a.name.localeCompare(b.name));
   S.cats = Object.values(S.categories).filter(c => S.list.some(p => p.categoryId === c.id)).sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
@@ -124,6 +124,8 @@ function imgCachePut(id, v, d) {
     try { Object.keys(localStorage).filter(k => k.startsWith('ss_img_')).slice(0, 15).forEach(k => localStorage.removeItem(k)); localStorage.setItem('ss_img_' + id, JSON.stringify({ v, d })); } catch { /* full */ }
   }
 }
+/** Icon for categories saved without one, picked from the category name. */
+function guessIcon(name) { const n = String(name || ''); const hit = [[/oil|ghee|నూనె/i, '🫙'], [/milk|dairy|curd|పాలు|పెరుగు/i, '🥛'], [/flour|atta|maida|rava|పిండి/i, '🌾'], [/rice|grain|బియ్యం/i, '🍚'], [/dal|pulse|పప్పు/i, '🫘'], [/salt|sugar|ఉప్పు|చక్కెర/i, '🧂'], [/spice|masala|మసాలా/i, '🌶️'], [/tea|coffee|టీ|కాఫీ/i, '☕'], [/snack|biscuit|chips/i, '🍪'], [/clean|household|detergent/i, '🧽'], [/soap|సబ్బు/i, '🧼'], [/personal|care|shampoo/i, '🧴'], [/veg|కూర/i, '🥦'], [/fruit|పండ్లు/i, '🍎'], [/egg|గుడ్డు/i, '🥚'], [/bread|bakery/i, '🍞'], [/drink|juice|beverage/i, '🥤']].find(([re]) => re.test(n)); return hit ? hit[1] : '🛒'; }
 function productVisual(p) {
   if (p.image) return `<img src="${esc(p.image)}" alt="" loading="lazy" decoding="async">`;
   if (p.hasImage) {
