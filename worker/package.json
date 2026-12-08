@@ -5,9 +5,11 @@
   "main": "src/index.js",
   "scripts": {
     "dev": "wrangler dev",
-    "deploy": "wrangler deploy"
+    "deploy": "wrangler deploy",
+    "test": "cd .. && npm run test:api"
   },
   "devDependencies": {
     "wrangler": "^3.50.0"
-  }
+  },
+  "type": "module"
 }

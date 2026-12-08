@@ -1,0 +1,212 @@
+// Owner / admin / manager endpoints: assignment, status control, delivery overrides, staff management, offers.
+import { json, can, roleOf, STAFF_ROLES, ROLE_LABELS, ROLE_PERMS } from '../app.js';
+import { fail, cleanText, requireKey, money, phone10, newId } from '../lib/util.js';
+import { loadOrder, orderUpdate, amountDue, canTransition, FINAL_STATUSES } from '../lib/orders.js';
+import { recordDelivery, normalizeUpiRef } from './staff.js';
+
+export function adminRoutes(api) {
+  const assign = async (ctx) => {
+    const a = await ctx.requirePerm('orders.manage');
+    const key = requireKey(ctx.body.pushKey, 'order');
+    const target = requireKey(ctx.body.staffUid || ctx.body.targetStaffUid, 'worker');
+    const order = await loadOrder(ctx, key);
+    if (FINAL_STATUSES.includes(order.status) || order.status === 'pending_confirmation') fail(409, 'INVALID_STATE', 'This order cannot be assigned.');
+    const s = await ctx.db.get(`staff/${target}`);
+    if (!s || s.active !== true || s.linkedUid) fail(400, 'INVALID_STAFF', 'Choose an active worker.');
+    const role = roleOf(s);
+    if (!['delivery', 'packer'].includes(role)) fail(400, 'INVALID_STAFF', 'Orders can be assigned to delivery or packing staff only.');
+    if (['packed', 'out_for_delivery'].includes(order.status) && role !== 'delivery') fail(400, 'INVALID_STAFF', 'Packed orders must go to a delivery worker.');
+    const worker = { uid: target, name: s.name || 'Staff', role };
+    const fields = { claimedByUid: target, claimedBy: worker, claimedAt: new Date(ctx.nowMs).toISOString(), assignedBy: a.name };
+    if (order.status === 'placed') fields.status = 'accepted';
+    if (order.status === 'out_for_delivery') { fields.deliveryBy = worker; fields.arrivedAt = null; }
+    const paths = orderUpdate(ctx, key, order, fields, { event: 'assigned', to: worker.name, from: order.claimedBy?.name || null, reason: cleanText(ctx.body.reason, 200) || null });
+    if (order.status === 'out_for_delivery') paths[`deliveryOtps/${key}`] = null; // new worker must re-trigger the code
+    await ctx.db.update(paths);
+    await ctx.audit('ORDER_ASSIGNED', { orderId: order.id, orderKey: key, staffUid: target, details: `${order.claimedBy?.name || 'Unassigned'} → ${worker.name}` });
+    if (fields.status) await ctx.notifyCustomer(order, 'accepted');
+    return json({ success: true });
+  };
+  api.post('/api/admin/order/assign', assign);
+  api.post('/api/admin/reassign-order', assign);
+
+  api.post('/api/admin/release-to-pool', async (ctx) => {
+    await ctx.requirePerm('orders.manage');
+    const key = requireKey(ctx.body.pushKey, 'order');
+    const order = await loadOrder(ctx, key);
+    if (FINAL_STATUSES.includes(order.status)) fail(409, 'INVALID_STATE', 'Order is already completed.');
+    const status = order.status === 'packing' ? 'accepted' : (order.status === 'out_for_delivery' ? 'packed' : order.status);
+    const paths = orderUpdate(ctx, key, order, { claimedByUid: null, claimedBy: null, claimedAt: null, status, arrivedAt: null }, { event: 'released_by_store', reason: cleanText(ctx.body.reason, 200) || null });
+    paths[`deliveryOtps/${key}`] = null;
+    await ctx.db.update(paths);
+    await ctx.audit('ORDER_RELEASED_BY_ADMIN', { orderId: order.id, orderKey: key, details: cleanText(ctx.body.reason, 200) });
+    return json({ success: true });
+  });
+
+  // Owner-side status progression (e.g. when the store packs without the worker app).
+  const statusUpdate = async (ctx) => {
+    await ctx.requirePerm('orders.manage');
+    const key = requireKey(ctx.body.pushKey, 'order');
+    const to = ctx.body.newStatus || ctx.body.status;
+    const order = await loadOrder(ctx, key);
+    if (to === 'delivered') fail(400, 'USE_DELIVERY_FLOW', 'Deliveries are completed with the customer OTP. Use "Approve delivery without OTP" only if the customer cannot receive the code.');
+    if (order.paymentMethod === 'online_razorpay' && order.paymentStatus !== 'paid') fail(409, 'BLOCKED_UNPAID', 'This legacy online order was never paid.');
+    if (!canTransition(order.status, to)) fail(409, 'INVALID_TRANSITION', `Cannot move order from ${order.status} to ${to}.`);
+    const fields = { status: to };
+    if (to === 'packed') fields.amountDue = amountDue(order);
+    if (to === 'packed' && order.status === 'out_for_delivery') fields.arrivedAt = null;
+    const paths = orderUpdate(ctx, key, order, fields, { event: `status_${to}`, by: 'store' });
+    if (to === 'packed') paths[`deliveryOtps/${key}`] = null;
+    await ctx.db.update(paths);
+    await ctx.audit(`STATUS_${to.toUpperCase()}`, { orderId: order.id, orderKey: key, details: `${order.status} → ${to}` });
+    await ctx.notifyCustomer({ ...order, ...fields }, to);
+    return json({ success: true, status: to });
+  };
+  api.post('/api/admin/order/status', statusUpdate);
+  api.post('/api/admin/update-order', statusUpdate);
+
+  // Customer did not receive the OTP: owner approves delivery with a documented reason (full audit trail).
+  const override = async (ctx) => {
+    const a = await ctx.requirePerm('orders.manage');
+    if (!['owner', 'admin'].includes(a.role)) fail(403, 'FORBIDDEN', 'Only the owner or an admin can approve delivery without OTP.');
+    const key = requireKey(ctx.body.orderPushKey || ctx.body.pushKey, 'order');
+    const reason = cleanText(ctx.body.reason, 300);
+    if (reason.length < 10) fail(400, 'REASON_REQUIRED', 'Explain why the OTP could not be used and how the delivery was confirmed (at least 10 characters).');
+    const order = await loadOrder(ctx, key);
+    if (order.status !== 'out_for_delivery') fail(409, 'INVALID_STATE', 'Only orders that are out for delivery can be approved.');
+    const workerUid = order.claimedByUid || order.deliveryBy?.uid;
+    if (!workerUid) fail(409, 'NO_WORKER', 'Assign the delivery worker first.');
+    const ws = await ctx.db.get(`staff/${workerUid}`);
+    const p = ctx.body.payment || {};
+    if (!['cash', 'upi', 'split'].includes(p.method)) fail(400, 'INVALID_PAYMENT', 'Record how the customer paid.');
+    const cash = money(p.method === 'upi' ? 0 : p.cashAmount), upi = money(p.method === 'cash' ? 0 : p.upiAmount);
+    const upiRef = normalizeUpiRef(p.upiRef);
+    if (upi > 0 && !/^[A-Z0-9]{8,35}$/.test(upiRef)) fail(400, 'UPI_REF_REQUIRED', 'Enter the UPI transaction reference.');
+    const due = amountDue(order);
+    const diffReason = cleanText(p.differenceReason, 200);
+    if (Math.abs(cash + upi - due) > 0.009 && diffReason.length < 5) fail(400, 'AMOUNT_MISMATCH', `Amount due is ₹${due}. Explain the difference.`, { amountDue: due });
+    const result = await recordDelivery(ctx, {
+      key, order, worker: { uid: workerUid, name: ws?.name || order.claimedBy?.name || 'Staff', role: roleOf(ws) },
+      cash, upi, upiRef, due, method: p.method, differenceReason: diffReason, otpVerified: false,
+      override: { by: a.uid, byName: a.name, reason, at: ctx.nowMs }
+    });
+    await ctx.db.update({ [`deliveryOtps/${key}`]: null });
+    return json(result);
+  };
+  api.post('/api/admin/order/deliver-override', override);
+  api.post('/api/admin/deliver-without-otp', override);
+
+  api.post('/api/admin/order/resolve-issue', async (ctx) => {
+    await ctx.requirePerm('orders.manage');
+    const key = requireKey(ctx.body.pushKey, 'order');
+    const order = await loadOrder(ctx, key);
+    const note = cleanText(ctx.body.note, 200);
+    if (!order.deliveryIssue) fail(409, 'NO_ISSUE', 'No open issue on this order.');
+    await ctx.db.update(orderUpdate(ctx, key, order, { 'deliveryIssue/open': false, 'deliveryIssue/resolution': note || 'Resolved', 'deliveryIssue/resolvedAt': ctx.nowMs }, { event: 'issue_resolved', note }));
+    await ctx.audit('DELIVERY_ISSUE_RESOLVED', { orderId: order.id, orderKey: key, details: note });
+    return json({ success: true });
+  });
+
+  api.post('/api/admin/reissue-delivery-otp', async (ctx) => {
+    await ctx.requirePerm('orders.manage');
+    const key = requireKey(ctx.body.orderPushKey || ctx.body.pushKey, 'order');
+    const order = await loadOrder(ctx, key);
+    if (order.status !== 'out_for_delivery') fail(409, 'INVALID_STATE', 'Order is not out for delivery.');
+    // Clear lock/limits; the worker then taps "Resend code". The code itself is never shown to staff.
+    await ctx.db.update({ [`deliveryOtps/${key}`]: null, [`orders/${key}/arrivedAt`]: null });
+    await ctx.audit('DELIVERY_OTP_RESET', { orderId: order.id, orderKey: key });
+    return json({ success: true, message: 'Code reset. Ask the worker to tap "I have reached customer" again to send a fresh code.' });
+  });
+
+  // ---- Staff management (server-validated so no one can grant themselves a higher role) ----
+  api.post('/api/admin/staff/save', async (ctx) => {
+    const a = await ctx.requirePerm('staff.manage');
+    const b = ctx.body;
+    const roleKey = b.roleKey;
+    if (!STAFF_ROLES.includes(roleKey)) fail(400, 'INVALID_ROLE', 'Choose a valid role.');
+    if (roleKey === 'admin' && a.role !== 'owner') fail(403, 'FORBIDDEN', 'Only the owner can create admins.');
+    const name = cleanText(b.name, 60);
+    if (name.length < 2) fail(400, 'INVALID_NAME', 'Enter the staff member\'s name.');
+    const email = cleanText(b.email, 120).toLowerCase();
+    const p10 = b.phone ? phone10(b.phone) : '';
+    if (b.phone && !p10) fail(400, 'INVALID_PHONE', 'Enter a valid 10-digit mobile number.');
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail(400, 'INVALID_EMAIL', 'Enter a valid email.');
+    if (!email && !p10) fail(400, 'CONTACT_REQUIRED', 'Enter a mobile number (for WhatsApp login) or an email.');
+    let uid = b.uid ? requireKey(b.uid, 'staff id') : null;
+    if (uid) {
+      const existing = await ctx.db.get(`staff/${uid}`);
+      if (!existing) fail(404, 'NOT_FOUND', 'Staff member not found.');
+      if (roleOf(existing) === 'admin' && a.role !== 'owner') fail(403, 'FORBIDDEN', 'Only the owner can edit admins.');
+      if (uid === a.uid) fail(403, 'FORBIDDEN', 'You cannot change your own role or status.');
+    } else {
+      uid = `staff_inv_${newId('s').slice(2)}`;
+    }
+    if (await ctx.db.get(`admins/${uid}`)) fail(403, 'FORBIDDEN', 'Owner accounts are managed separately.');
+    await ctx.db.patch(`staff/${uid}`, {
+      name, email, phone: p10 || '', roleKey, role: ROLE_LABELS[roleKey], active: b.active !== false,
+      updatedAt: new Date(ctx.nowMs).toISOString(), updatedBy: a.name
+    });
+    await ctx.audit('STAFF_SAVED', { staffUid: uid, details: `${name} as ${roleKey}, active=${b.active !== false}` });
+    return json({ success: true, uid });
+  });
+
+  api.post('/api/admin/staff/set-active', async (ctx) => {
+    const a = await ctx.requirePerm('staff.manage');
+    const uid = requireKey(ctx.body.uid, 'staff id');
+    if (uid === a.uid) fail(403, 'FORBIDDEN', 'You cannot disable yourself.');
+    const s = await ctx.db.get(`staff/${uid}`);
+    if (!s) fail(404, 'NOT_FOUND', 'Staff member not found.');
+    if (roleOf(s) === 'admin' && a.role !== 'owner') fail(403, 'FORBIDDEN', 'Only the owner can change admins.');
+    await ctx.db.patch(`staff/${uid}`, { active: ctx.body.active === true, updatedAt: new Date(ctx.nowMs).toISOString(), updatedBy: a.name });
+    await ctx.audit(ctx.body.active === true ? 'STAFF_ENABLED' : 'STAFF_DISABLED', { staffUid: uid });
+    return json({ success: true });
+  });
+
+  // Owner messages to workers
+  api.post('/api/admin/staff/message', async (ctx) => {
+    const a = await ctx.requirePerm('orders.manage');
+    const text = cleanText(ctx.body.text, 500);
+    if (text.length < 2) fail(400, 'INVALID_PARAM', 'Message is empty.');
+    const to = ctx.body.to && ctx.body.to !== 'all' ? requireKey(ctx.body.to, 'worker') : 'all';
+    const id = newId('msg');
+    await ctx.db.put(`staffMessages/${id}`, { text, to, at: ctx.nowMs, byName: a.name });
+    return json({ success: true, id });
+  });
+
+  // Legacy client hook — notifications are now sent by the server on each transition.
+  api.post('/api/notify-order-status', async (ctx) => {
+    await ctx.requirePerm('staff.pack');
+    return json({ success: true, deprecated: true });
+  });
+
+  api.post('/api/admin/send-offer', async (ctx) => {
+    const a = await ctx.requirePerm('orders.manage');
+    if (!['owner', 'admin'].includes(a.role)) fail(403, 'FORBIDDEN', 'Only the owner can broadcast offers.');
+    const title = cleanText(ctx.body.title, 60), message = cleanText(ctx.body.message, 180);
+    if (!title || !message) fail(400, 'MISSING_FIELDS', 'Title and message are required.');
+    const users = (await ctx.db.get('users')) || {};
+    let sent = 0, skipped = 0;
+    const offerId = newId('off');
+    for (const [uid, u] of Object.entries(users)) {
+      if (u?.notificationPreferences?.offersAndReminders === false) { skipped++; continue; }
+      const hist = Object.values(u?.offerHistory || {});
+      if (hist.filter(h => ctx.nowMs - Date.parse(h.sentAt) < 7 * 86400000).length >= 3) { skipped++; continue; }
+      const tokens = Object.values(u?.fcmTokens || {}).map(v => (typeof v === 'string' ? v : v?.token)).filter(Boolean);
+      if (!tokens.length) { skipped++; continue; }
+      let ok = false;
+      for (const t of tokens.slice(0, 3)) {
+        const r = await ctx.sendPush(t, { title, body: message, url: `./?n=${offerId}`, offerId, tag: 'sri-sai-offer', type: 'sales_offer' }).catch(() => null);
+        if (r && r.ok) ok = true;
+      }
+      if (ok) { sent++; await ctx.db.put(`users/${uid}/offerHistory/${offerId}`, { offerId, title, sentAt: new Date(ctx.nowMs).toISOString(), type: 'owner_broadcast' }); } else skipped++;
+    }
+    await ctx.audit('OFFER_BROADCAST', { details: `${title} — sent ${sent}` });
+    return json({ success: true, sentCount: sent, skippedCount: skipped });
+  });
+
+  api.get('/api/admin/me', async (ctx) => {
+    const a = await ctx.loadActor();
+    if (!a || !can(a, 'orders.read')) fail(403, 'FORBIDDEN', 'This account does not have admin access.');
+    return json({ success: true, uid: a.uid, name: a.name, role: a.role, roleLabel: ROLE_LABELS[a.role], permissions: ROLE_PERMS[a.role] });
+  });
+}

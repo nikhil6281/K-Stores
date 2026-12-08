@@ -3,174 +3,328 @@
     ".read": false,
     ".write": false,
     "admins": {
-      ".read": "auth != null",
       "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
         ".write": false
       }
     },
     "staff": {
-      ".read": "auth != null && root.child('admins').child(auth.uid).val() === true",
-      "$key": {
-        ".read": "auth != null && (root.child('admins').child(auth.uid).val() === true || data.child('email').val() === auth.token.email || data.child('uid').val() === auth.uid || $key === auth.uid)",
-        ".write": "auth != null && root.child('admins').child(auth.uid).val() === true"
+      ".read": "auth != null && (root.child('admins').child(auth.uid).val() === true || (root.child('staff').child(auth.uid).child('active').val() === true && (root.child('staff').child(auth.uid).child('roleKey').val() === 'admin' || root.child('staff').child(auth.uid).child('roleKey').val() === 'manager' || root.child('staff').child(auth.uid).child('roleKey').val() === 'cashier')))",
+      ".write": false,
+      ".indexOn": [
+        "email",
+        "phone"
+      ],
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid"
       }
+    },
+    "staffShifts": {
+      ".read": "auth != null && (root.child('admins').child(auth.uid).val() === true || (root.child('staff').child(auth.uid).child('active').val() === true && (root.child('staff').child(auth.uid).child('roleKey').val() === 'admin' || root.child('staff').child(auth.uid).child('roleKey').val() === 'manager' || root.child('staff').child(auth.uid).child('roleKey').val() === 'cashier'))) || (auth != null && query.orderByChild === 'uid' && query.equalTo === auth.uid)",
+      ".write": false,
+      ".indexOn": [
+        "uid",
+        "startedAt"
+      ]
+    },
+    "staffMessages": {
+      ".read": "auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('staff').child(auth.uid).child('active').val() === true)",
+      ".write": false,
+      ".indexOn": [
+        "at"
+      ]
     },
     "staffInvites": {
-      ".read": "auth != null",
-      "$key": {
-        ".write": "auth != null && root.child('admins').child(auth.uid).val() === true"
-      }
+      ".read": false,
+      ".write": false
     },
     "staffRequests": {
-      ".read": "auth != null && root.child('admins').child(auth.uid).val() === true",
-      "$uid": {
-        ".read": "auth != null && ($uid === auth.uid || root.child('admins').child(auth.uid).val() === true)",
-        ".write": "auth != null && ($uid === auth.uid || root.child('admins').child(auth.uid).val() === true)",
-        ".validate": "newData.hasChildren(['status', 'requestedAt'])"
-      }
+      ".read": false,
+      ".write": false
     },
     "users": {
+      ".read": "auth != null && (root.child('admins').child(auth.uid).val() === true || (root.child('staff').child(auth.uid).child('active').val() === true && (root.child('staff').child(auth.uid).child('roleKey').val() === 'admin' || root.child('staff').child(auth.uid).child('roleKey').val() === 'manager')))",
       "$uid": {
-        ".read": "auth != null && (auth.uid === $uid || root.child('admins').child(auth.uid).val() === true)",
-        ".write": "auth != null && auth.uid === $uid",
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid && newData.exists()",
         "profile": {
-          ".read": "auth != null && (auth.uid === $uid || root.child('admins').child(auth.uid).val() === true)",
-          ".write": "auth != null && auth.uid === $uid"
-        },
-        "addresses": {
-          ".read": "auth != null && (auth.uid === $uid || root.child('admins').child(auth.uid).val() === true)",
-          ".write": "auth != null && auth.uid === $uid"
-        },
-        "fcmTokens": {
-          ".read": "auth != null && (auth.uid === $uid || root.child('admins').child(auth.uid).val() === true)",
-          "$tokenId": {
-            ".write": "auth != null && auth.uid === $uid"
+          "name": {
+            ".validate": "newData.isString() && newData.val().length <= 60"
+          },
+          "lang": {
+            ".validate": "newData.val() === 'en' || newData.val() === 'te'"
+          },
+          "email": {
+            ".validate": "newData.isString() && newData.val().length <= 120"
+          },
+          "phone": {
+            ".validate": "newData.val() === data.val() || !data.exists()"
+          },
+          "phoneVerified": {
+            ".validate": "newData.val() === data.val()"
+          },
+          "role": {
+            ".validate": "newData.val() === data.val() || newData.val() === 'customer'"
+          },
+          "uid": {
+            ".validate": "newData.val() === $uid"
+          },
+          "$other": {
+            ".validate": "newData.isString() || newData.isNumber() || newData.isBoolean()"
           }
         },
+        "addresses": {
+          "$addrId": {
+            ".validate": "newData.hasChildren(['address']) && newData.child('address').isString() && newData.child('address').val().length <= 300"
+          }
+        },
+        "fcmTokens": {
+          "$tokenId": {}
+        },
         "notificationPreferences": {
-          ".read": "auth != null && (auth.uid === $uid || root.child('admins').child(auth.uid).val() === true)",
-          ".write": "auth != null && auth.uid === $uid"
+          "$k": {
+            ".validate": "newData.isBoolean()"
+          }
         },
         "offerHistory": {
-          ".read": "auth != null && (auth.uid === $uid || root.child('admins').child(auth.uid).val() === true)",
-          ".write": "auth != null && auth.uid === $uid"
+          "$offerId": {
+            "openedAt": {
+              ".validate": "newData.isString()"
+            },
+            "$other": {
+              ".validate": "newData.val() === data.val()"
+            }
+          }
+        },
+        "cart": {
+          ".validate": "newData.isString() && newData.val().length <= 20000"
+        },
+        "$other": {
+          ".validate": false
         }
       }
     },
     "products": {
       ".read": true,
+      ".indexOn": [
+        "categoryId"
+      ],
       "$productId": {
-        ".write": "auth != null && root.child('admins').child(auth.uid).val() === true && auth.token.email_verified === true",
-        ".validate": "newData.hasChildren(['name', 'price']) && newData.child('name').isString() && newData.child('price').isNumber() && newData.child('price').val() >= 0"
+        ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || (root.child('staff').child(auth.uid).child('active').val() === true && (root.child('staff').child(auth.uid).child('roleKey').val() === 'admin' || root.child('staff').child(auth.uid).child('roleKey').val() === 'manager')))",
+        ".validate": "newData.hasChildren(['name', 'price']) && newData.child('name').isString() && newData.child('name').val().length <= 120 && newData.child('price').isNumber() && newData.child('price').val() > 0 && newData.child('price').val() <= 100000",
+        "mrp": {
+          ".validate": "newData.isNumber() && newData.val() >= newData.parent().child('price').val()"
+        },
+        "stockQty": {
+          ".validate": "newData.isNumber() && newData.val() >= 0"
+        },
+        "inStock": {
+          ".validate": "newData.isBoolean()"
+        }
       }
     },
     "productImages": {
       ".read": true,
       "$productId": {
-        ".write": "auth != null && root.child('admins').child(auth.uid).val() === true && auth.token.email_verified === true"
+        ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || (root.child('staff').child(auth.uid).child('active').val() === true && (root.child('staff').child(auth.uid).child('roleKey').val() === 'admin' || root.child('staff').child(auth.uid).child('roleKey').val() === 'manager')))",
+        ".validate": "newData.isString() && newData.val().length < 450000 && newData.val().matches(/^data:image\\/(jpeg|png|webp);base64,/)"
       }
     },
     "categories": {
       ".read": true,
       "$categoryId": {
-        ".write": "auth != null && root.child('admins').child(auth.uid).val() === true && auth.token.email_verified === true"
+        ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || (root.child('staff').child(auth.uid).child('active').val() === true && (root.child('staff').child(auth.uid).child('roleKey').val() === 'admin' || root.child('staff').child(auth.uid).child('roleKey').val() === 'manager')))",
+        ".validate": "newData.hasChildren(['name']) && newData.child('name').isString()"
       }
     },
     "settings": {
       ".read": true,
-      ".write": "auth != null && root.child('admins').child(auth.uid).val() === true && auth.token.email_verified === true",
-      ".validate": "newData.hasChildren(['deliveryFee', 'freeDeliveryThreshold', 'whatsappNumber'])"
+      ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || (root.child('staff').child(auth.uid).child('active').val() === true && (root.child('staff').child(auth.uid).child('roleKey').val() === 'admin')))",
+      ".validate": "newData.hasChildren(['deliveryFee', 'freeDeliveryThreshold'])",
+      "deliveryFee": {
+        ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 500"
+      },
+      "freeDeliveryThreshold": {
+        ".validate": "newData.isNumber() && newData.val() >= 0"
+      },
+      "minOrderValue": {
+        ".validate": "newData.isNumber() && newData.val() >= 0"
+      },
+      "merchantUpiId": {
+        ".validate": "newData.isString() && newData.val().length <= 60"
+      }
     },
     "orders": {
       ".indexOn": [
         "uid",
         "createdAt",
+        "createdAtMs",
+        "claimedByUid",
+        "status",
+        "deliveredAtMs",
         "paymentStatus"
       ],
-      ".read": "auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('staff').child(auth.uid).child('active').val() === true || query.orderByChild === 'uid' && query.equalTo === auth.uid)",
+      ".read": "auth != null && (root.child('admins').child(auth.uid).val() === true || (root.child('staff').child(auth.uid).child('active').val() === true && (root.child('staff').child(auth.uid).child('roleKey').val() === 'admin' || root.child('staff').child(auth.uid).child('roleKey').val() === 'manager' || root.child('staff').child(auth.uid).child('roleKey').val() === 'cashier'))) || (auth != null && ((query.orderByChild === 'uid' && query.equalTo === auth.uid) || (query.orderByChild === 'claimedByUid' && query.equalTo === auth.uid && root.child('staff').child(auth.uid).child('active').val() === true)))",
+      ".write": false,
       "$orderId": {
-        ".read": "auth != null && (root.child('admins').child(auth.uid).val() === true || (root.child('staff').child(auth.uid).child('active').val() === true && data.child('status').val() != 'delivered' && data.child('status').val() != 'pending_confirmation' && data.child('status').val() != 'expired') || data.child('uid').val() === auth.uid)",
-        ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || (!data.exists() && newData.child('uid').val() === auth.uid && (!newData.child('status').exists() || newData.child('status').val() === 'pending_confirmation' || newData.child('status').val() === 'placed')) || (root.child('staff').child(auth.uid).child('active').val() === true && data.exists() && newData.exists() && data.child('status').val() != 'pending_confirmation' && data.child('status').val() != 'expired' && newData.child('status').val() != 'cancelled' && newData.child('status').val() != 'delivered' && data.child('status').val() != 'cancelled'))",
-        "packingChecks": {
-          ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('staff').child(auth.uid).child('active').val() === true)"
-        },
-        "unavailableItems": {
-          ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('staff').child(auth.uid).child('active').val() === true)"
-        },
-        "cancellationRequest": {
-          ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('staff').child(auth.uid).child('active').val() === true || data.parent().child('uid').val() === auth.uid)"
-        },
-        "claimedBy": {
-          ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('staff').child(auth.uid).child('active').val() === true)"
-        }
+        ".read": "auth != null && (data.child('uid').val() === auth.uid || (data.child('claimedByUid').val() === auth.uid && root.child('staff').child(auth.uid).child('active').val() === true))"
       }
     },
+    "orderPool": {
+      ".read": "auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('staff').child(auth.uid).child('active').val() === true)",
+      ".write": false,
+      ".indexOn": [
+        "createdAtMs"
+      ]
+    },
     "orderPrivate": {
-      "$orderId": {
-        ".read": "auth != null && (root.child('admins').child(auth.uid).val() === true || (data.child('customerUid').val() === auth.uid && root.child('orders').child($orderId).child('status').val() === 'out_for_delivery'))",
-        ".write": "auth != null && root.child('admins').child(auth.uid).val() === true"
-      }
+      ".read": "auth != null && root.child('admins').child(auth.uid).val() === true",
+      ".write": false
+    },
+    "orderRequests": {
+      ".read": false,
+      ".write": false
     },
     "orderConfirmationOtps": {
       ".read": false,
       ".write": false
     },
-    "cashReconciliations": {
-      ".read": "auth != null && root.child('admins').child(auth.uid).val() === true",
-      "$reconId": {
-        ".write": "auth != null && root.child('admins').child(auth.uid).val() === true && !data.exists() && newData.exists()",
-        ".validate": "newData.hasChildren(['staffUid', 'amount', 'timestamp'])"
-      }
+    "deliveryOtps": {
+      ".read": false,
+      ".write": false
     },
     "otpChallenges": {
       ".read": false,
       ".write": false
     },
-    "whatsappOtps": {
+    "upiRefs": {
       ".read": false,
       ".write": false
+    },
+    "deletionLog": {
+      ".read": false,
+      ".write": false
+    },
+    "whatsappOtps": {
+      ".read": false,
+      ".write": false,
+      ".indexOn": [
+        "expiresAt"
+      ]
     },
     "emailOtps": {
       ".read": false,
+      ".write": false,
+      ".indexOn": [
+        "expiresAt"
+      ]
+    },
+    "rateLimits": {
+      ".read": false,
+      ".write": false,
+      ".indexOn": [
+        "exp"
+      ]
+    },
+    "collections": {
+      ".read": "auth != null && (root.child('admins').child(auth.uid).val() === true || (root.child('staff').child(auth.uid).child('active').val() === true && (root.child('staff').child(auth.uid).child('roleKey').val() === 'admin' || root.child('staff').child(auth.uid).child('roleKey').val() === 'manager' || root.child('staff').child(auth.uid).child('roleKey').val() === 'cashier'))) || (auth != null && query.orderByChild === 'workerUid' && query.equalTo === auth.uid)",
+      ".write": false,
+      "$id": {
+        ".read": "auth != null && data.child('workerUid').val() === auth.uid"
+      },
+      ".indexOn": [
+        "workerUid",
+        "deliveredAt"
+      ]
+    },
+    "ledgerAdjustments": {
+      ".read": "auth != null && (root.child('admins').child(auth.uid).val() === true || (root.child('staff').child(auth.uid).child('active').val() === true && (root.child('staff').child(auth.uid).child('roleKey').val() === 'admin' || root.child('staff').child(auth.uid).child('roleKey').val() === 'manager' || root.child('staff').child(auth.uid).child('roleKey').val() === 'cashier'))) || (auth != null && query.orderByChild === 'workerUid' && query.equalTo === auth.uid)",
+      ".write": false,
+      "$id": {
+        ".read": "auth != null && data.child('workerUid').val() === auth.uid"
+      },
+      ".indexOn": [
+        "workerUid",
+        "at"
+      ]
+    },
+    "cashHandovers": {
+      ".read": "auth != null && (root.child('admins').child(auth.uid).val() === true || (root.child('staff').child(auth.uid).child('active').val() === true && (root.child('staff').child(auth.uid).child('roleKey').val() === 'admin' || root.child('staff').child(auth.uid).child('roleKey').val() === 'manager' || root.child('staff').child(auth.uid).child('roleKey').val() === 'cashier'))) || (auth != null && query.orderByChild === 'workerUid' && query.equalTo === auth.uid)",
+      ".write": false,
+      "$id": {
+        ".read": "auth != null && data.child('workerUid').val() === auth.uid"
+      },
+      ".indexOn": [
+        "workerUid",
+        "status",
+        "requestedAt"
+      ]
+    },
+    "upiReconciliations": {
+      ".read": "auth != null && (root.child('admins').child(auth.uid).val() === true || (root.child('staff').child(auth.uid).child('active').val() === true && (root.child('staff').child(auth.uid).child('roleKey').val() === 'admin' || root.child('staff').child(auth.uid).child('roleKey').val() === 'manager' || root.child('staff').child(auth.uid).child('roleKey').val() === 'cashier'))) || (auth != null && query.orderByChild === 'workerUid' && query.equalTo === auth.uid)",
+      ".write": false,
+      "$id": {
+        ".read": "auth != null && data.child('workerUid').val() === auth.uid"
+      },
+      ".indexOn": [
+        "workerUid"
+      ]
+    },
+    "cashReconciliations": {
+      ".read": "auth != null && (root.child('admins').child(auth.uid).val() === true || (root.child('staff').child(auth.uid).child('active').val() === true && (root.child('staff').child(auth.uid).child('roleKey').val() === 'admin' || root.child('staff').child(auth.uid).child('roleKey').val() === 'manager' || root.child('staff').child(auth.uid).child('roleKey').val() === 'cashier')))",
       ".write": false
     },
     "audit": {
-      ".read": "auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('staff').child(auth.uid).child('active').val() === true)",
-      "$auditId": {
-        ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('staff').child(auth.uid).child('active').val() === true) && !data.exists() && newData.exists()",
-        ".validate": "newData.hasChildren(['adminUid', 'adminEmail', 'action', 'timestamp'])"
+      ".read": "auth != null && (root.child('admins').child(auth.uid).val() === true || (root.child('staff').child(auth.uid).child('active').val() === true && (root.child('staff').child(auth.uid).child('roleKey').val() === 'admin' || root.child('staff').child(auth.uid).child('roleKey').val() === 'manager')))",
+      ".write": false,
+      ".indexOn": [
+        "at",
+        "timestamp"
+      ]
+    },
+    "alerts": {
+      ".read": "auth != null && (root.child('admins').child(auth.uid).val() === true || (root.child('staff').child(auth.uid).child('active').val() === true && (root.child('staff').child(auth.uid).child('roleKey').val() === 'admin' || root.child('staff').child(auth.uid).child('roleKey').val() === 'manager' || root.child('staff').child(auth.uid).child('roleKey').val() === 'cashier')))",
+      ".indexOn": [
+        "at"
+      ],
+      "$id": {
+        "read": {
+          ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || (root.child('staff').child(auth.uid).child('active').val() === true && (root.child('staff').child(auth.uid).child('roleKey').val() === 'admin' || root.child('staff').child(auth.uid).child('roleKey').val() === 'manager' || root.child('staff').child(auth.uid).child('roleKey').val() === 'cashier')))",
+          ".validate": "newData.isBoolean() && data.parent().exists()"
+        }
       }
     },
     "priceHistory": {
-      ".read": "auth != null && root.child('admins').child(auth.uid).val() === true",
+      ".read": "auth != null && (root.child('admins').child(auth.uid).val() === true || (root.child('staff').child(auth.uid).child('active').val() === true && (root.child('staff').child(auth.uid).child('roleKey').val() === 'admin' || root.child('staff').child(auth.uid).child('roleKey').val() === 'manager')))",
       "$productId": {
         "$historyId": {
-          ".write": "auth != null && root.child('admins').child(auth.uid).val() === true && auth.token.email_verified === true && !data.exists() && newData.exists()",
+          ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || (root.child('staff').child(auth.uid).child('active').val() === true && (root.child('staff').child(auth.uid).child('roleKey').val() === 'admin' || root.child('staff').child(auth.uid).child('roleKey').val() === 'manager'))) && !data.exists() && newData.exists()",
           ".validate": "newData.hasChildren(['productId', 'oldPrice', 'newPrice', 'changedBy', 'timestamp'])"
         }
       }
     },
     "auditLogs": {
       ".read": "auth != null && root.child('admins').child(auth.uid).val() === true",
-      "phoneReveals": {
-        "$revealId": {
-          ".write": "auth != null && root.child('admins').child(auth.uid).val() === true && !data.exists() && newData.exists()",
-          ".validate": "newData.hasChildren(['adminEmail', 'customerPhone', 'timestamp'])"
-        }
-      }
+      ".write": false
     },
     "searchMisses": {
-      ".read": "auth != null && root.child('admins').child(auth.uid).val() === true",
+      ".read": "auth != null && (root.child('admins').child(auth.uid).val() === true || (root.child('staff').child(auth.uid).child('active').val() === true && (root.child('staff').child(auth.uid).child('roleKey').val() === 'admin' || root.child('staff').child(auth.uid).child('roleKey').val() === 'manager')))",
+      ".indexOn": [
+        "timestamp"
+      ],
       "$missId": {
         ".write": "!data.exists() && newData.exists()",
-        ".validate": "newData.hasChildren(['term', 'timestamp']) && newData.child('term').isString() && newData.child('term').val().length <= 60"
+        ".validate": "newData.hasChildren(['term', 'timestamp']) && newData.child('term').isString() && newData.child('term').val().length <= 60 && newData.child('timestamp').isNumber()",
+        "term": {},
+        "timestamp": {},
+        "$other": {
+          ".validate": false
+        }
       }
     },
     "paymentMismatches": {
       ".read": "auth != null && root.child('admins').child(auth.uid).val() === true",
-      "$paymentId": {
-        ".write": "auth != null && root.child('admins').child(auth.uid).val() === true"
-      }
+      ".write": false
     }
   }
 }
