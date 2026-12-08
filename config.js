@@ -48,13 +48,13 @@ const APP_CONFIG = {
   hours: "7:00 AM - 9:00 PM IST",
   hoursTelugu: "ఉదయం 7:00 AM నుండి రాత్రి 9:00 PM IST",
   workerApi: "https://ra-store-api.chowdarynikhil095.workers.dev",
-  razorpayKeyId: "rzp_live_TtGrq3sfJkM0pA",
-  razorpayTestKeyId: "rzp_live_TtGrq3sfJkM0pA",
   currency: "INR",
   storeLat: 14.6819,
   storeLng: 77.6006,
   deliveryRadiusKm: 5,
   requireLocation: false,
+  // reCAPTCHA Enterprise site key for Firebase App Check (leave empty until App Check is configured).
+  appCheckSiteKey: "",
   fcmVapidKey: "BA8LXygemNcWjiGlSvjbVigw72mi4EgEdHYE-h-5UaPO8X4lL4AwSgr2Zk_mSrUEsbsRpCF_B7F-NfHP4kFaRYY"
 };
 
