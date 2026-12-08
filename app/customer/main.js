@@ -783,7 +783,10 @@ function init() {
   loadCatalog();
   getRedirectResult(auth).catch(() => {});
   onAuthStateChanged(auth, onUser);
-  if ('serviceWorker' in navigator && !EMULATOR && location.protocol === 'https:') navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
+  if ('serviceWorker' in navigator && !EMULATOR && location.protocol === 'https:') {
+    navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
+    navigator.serviceWorker.addEventListener('message', (e) => { if (e.data?.type === 'NAVIGATE_TO_ORDER' && e.data.orderId) { closeTopSheet(); openTracking(String(e.data.orderId)); } });
+  }
   setInterval(() => { if (S.list.length) renderBanner(); }, 60000);
 }
 init();

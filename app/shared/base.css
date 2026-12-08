@@ -146,3 +146,5 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
 
 .empty { text-align: center; padding: 36px 16px; color: var(--muted); }
 .empty .em { font-size: 40px; margin-bottom: 8px; }
+.bill-row { display: flex; justify-content: space-between; padding: 4px 0; font-size: 14px; }
+.bill-row.total { font-weight: 800; font-size: 16px; border-top: 1px dashed var(--line); margin-top: 6px; padding-top: 10px; }

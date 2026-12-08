@@ -99,7 +99,8 @@ export function financeRoutes(api) {
     const adjByOrder = {};
     for (const a of L.adjs) (adjByOrder[a.orderKey] = adjByOrder[a.orderKey] || []).push(a);
     const rows = L.colls.map(c => effective(c, adjByOrder)).filter(c => c.upiEff > 0)
-      .filter(c => status === 'pending' ? (L.recons[c.orderKey]?.status || 'pending') === 'pending' : (c.deliveredAt >= start && c.deliveredAt < end))
+      // Pending and flagged payments are listed regardless of date so nothing is forgotten.
+      .filter(c => (status === 'pending' || status === 'flagged') ? (L.recons[c.orderKey]?.status || 'pending') === status : (c.deliveredAt >= start && c.deliveredAt < end))
       .map(c => ({ orderKey: c.orderKey, orderId: c.orderId, workerUid: c.workerUid, workerName: c.workerName, amount: c.upiEff, upiRef: c.upiRef, collectedAt: c.deliveredAt, status: L.recons[c.orderKey]?.status || 'pending', note: L.recons[c.orderKey]?.note || '', reconciledBy: L.recons[c.orderKey]?.byName || null, reconciledAt: L.recons[c.orderKey]?.at || null }))
       .sort((a, b) => b.collectedAt - a.collectedAt);
     return json({ success: true, from, to, rows });

@@ -1,48 +1,31 @@
 import { resolve } from 'path'
 import { defineConfig } from 'vite'
-import react from '@vitejs/plugin-react'
-import tailwindcss from '@tailwindcss/vite'
 
-// https://vite.dev/config/
-export default defineConfig(() => {
-  const base = process.env.VITE_BASE || './';
+// Multi-page build: customer storefront, worker portal, admin portal and the static policy pages.
+// Files in public/ (config.js, sw.js, manifest, icons, CNAME, .well-known) are copied as-is.
+const page = (f: string) => resolve(import.meta.dirname, f)
 
-  return {
-    base,
-    plugins: [
-      react(),
-      tailwindcss(),
-    ],
-    build: {
-      rollupOptions: {
-        input: {
-          main: resolve(import.meta.dirname, 'index.html'),
-          admin: resolve(import.meta.dirname, 'admin.html'),
-          worker: resolve(import.meta.dirname, 'worker.html'),
-          adminIndex: resolve(import.meta.dirname, 'admin/index.html'),
-          staffIndex: resolve(import.meta.dirname, 'staff/index.html'),
-          workerIndex: resolve(import.meta.dirname, 'worker/index.html'),
-          about: resolve(import.meta.dirname, 'about-us.html'),
-          contact: resolve(import.meta.dirname, 'contact-us.html'),
-          terms: resolve(import.meta.dirname, 'terms.html'),
-          privacy: resolve(import.meta.dirname, 'privacy-policy.html'),
-          refund: resolve(import.meta.dirname, 'refund-policy.html'),
-          shipping: resolve(import.meta.dirname, 'shipping-policy.html'),
-          deleteAccount: resolve(import.meta.dirname, 'delete-account.html'),
-        }
+export default defineConfig({
+  base: process.env.VITE_BASE || './',
+  build: {
+    target: 'es2020',
+    rollupOptions: {
+      input: {
+        main: page('index.html'),
+        admin: page('admin.html'),
+        worker: page('worker.html'),
+        adminIndex: page('admin/index.html'),
+        staffIndex: page('staff/index.html'),
+        workerIndex: page('worker/index.html'),
+        about: page('about-us.html'),
+        contact: page('contact-us.html'),
+        terms: page('terms.html'),
+        privacy: page('privacy-policy.html'),
+        refund: page('refund-policy.html'),
+        shipping: page('shipping-policy.html'),
+        deleteAccount: page('delete-account.html'),
       }
-    },
-    server: {
-      proxy: {
-        '/api': {
-          target: 'http://localhost:3001',
-          changeOrigin: true,
-        }
-      }
-    },
-    define: {
-      // Expose Razorpay key ID to frontend (never the secret)
-      'import.meta.env.VITE_RAZORPAY_KEY_ID': JSON.stringify('rzp_live_TtGrq3sfJkM0pA'),
     }
-  };
-});
+  },
+  server: { host: '127.0.0.1' }
+})

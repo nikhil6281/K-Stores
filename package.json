@@ -1,44 +1,33 @@
 {
-  "name": "mana-kirana",
+  "name": "sri-sai-stores",
   "private": true,
   "version": "0.0.0",
   "homepage": "https://srisaistores.in",
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build --base=./ && node scripts/deploy-gh-pages.cjs",
-    "build:mobile": "tsc -b && vite build --base=./ --mode mobile",
-    "deploy": "npm run build && node scripts/deploy-gh-pages.cjs",
-    "lint": "oxlint",
+    "build": "vite build && node scripts/deploy-gh-pages.cjs",
+    "build:mobile": "vite build --mode mobile && npx cap sync android",
     "preview": "vite preview",
-    "test": "node tests/test_full_logic.cjs"
+    "lint": "oxlint app worker/src scripts/dev tests",
+    "emulators": "npx -y firebase-tools@15 emulators:start --only auth,database --project demo-srisai",
+    "dev:api": "ALLOW_DEV_ORIGINS=true node scripts/dev/dev-api.mjs",
+    "dev:seed": "node scripts/dev/seed.mjs",
+    "test:api": "node --test --test-concurrency=1 'tests/api/*.test.mjs'",
+    "test:e2e": "node --test --test-concurrency=1 'tests/e2e/*.test.mjs'",
+    "test": "npx -y firebase-tools@15 emulators:exec --only auth,database --project demo-srisai \"npm run test:api\""
   },
   "dependencies": {
     "@capacitor/android": "^8.6.0",
     "@capacitor/cli": "^8.6.0",
     "@capacitor/core": "^8.6.0",
-    "@tailwindcss/postcss": "^4.3.3",
-    "@tailwindcss/vite": "^4.3.3",
-    "canvas-confetti": "^1.9.4",
-    "clsx": "^2.1.1",
     "firebase": "^12.18.0",
-    "lucide-react": "^1.37.0",
-    "qrcode-generator": "^1.4.4",
-    "react": "^19.2.8",
-    "react-dom": "^19.2.8",
-    "tailwind-merge": "^3.6.0"
+    "qrcode-generator": "^1.4.4"
   },
   "devDependencies": {
-    "@types/canvas-confetti": "^1.9.0",
     "@types/node": "^24.13.3",
-    "@types/react": "^19.2.18",
-    "@types/react-dom": "^19.2.4",
-    "@vitejs/plugin-react": "^6.1.0",
-    "autoprefixer": "^10.5.4",
     "oxlint": "^1.79.0",
     "playwright": "^1.64.1",
-    "postcss": "^8.5.26",
-    "tailwindcss": "^4.3.3",
     "typescript": "~6.0.2",
     "vite": "^8.2.2"
   }
