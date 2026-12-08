@@ -19,7 +19,9 @@ export function publicSettings(s = {}) {
     minOrderValue: Number(s.minOrderValue ?? 0),
     storeHours: s.storeHours || { mode: 'auto', open: '07:00', close: '21:00' },
     acceptingOrders: s.acceptingOrders !== false,
-    servicePins: Array.isArray(s.servicePins) && s.servicePins.length ? s.servicePins : DEFAULT_PINS
+    servicePins: Array.isArray(s.servicePins) && s.servicePins.length ? s.servicePins : DEFAULT_PINS,
+    announcement: typeof s.announcement === 'string' ? s.announcement.slice(0, 200) : '',
+    announcementTe: typeof s.announcementTe === 'string' ? s.announcementTe.slice(0, 200) : ''
   };
 }
 

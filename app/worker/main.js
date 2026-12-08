@@ -1,0 +1,305 @@
+// Sri Sai worker portal: shift, order pool, packing, doorstep delivery code, payment recording, cash handover.
+import '../shared/base.css';
+import './worker.css';
+import qrcode from 'qrcode-generator';
+import { auth, db, signOut, ref, onValue, get, query, orderByChild, equalTo, limitToLast } from '../shared/firebase.js';
+import { api, $, $$, esc, rupees, h, toast, sheet, confirmDialog, busy, watchNetwork, istToday, fmtTime, fmtDateTime, timeAgo, itemsOf, STATUS_LABEL } from '../shared/core.js';
+import { staffSession } from '../shared/staff-login.js';
+
+const L = {
+  en: {
+    pool: 'New', mine: 'My orders', today: 'Today', msgs: 'Messages', online: 'Online', offline: 'Offline', goOnline: 'Go online to receive new orders.',
+    claim: 'Take order', noPool: 'No new orders right now.', noMine: 'No active orders. Take one from New.', items: 'items',
+    startPacking: 'Start packing', markPacked: 'Mark packed', startDelivery: 'Start delivery', reached: 'I have reached customer', navigate: 'Navigate', call: 'Call', release: 'Release order', issue: 'Report problem', open: 'Open',
+    checklist: 'Packing checklist', notAvail: 'Not available', undo: 'Undo', left: (n) => `${n} item(s) left to tick`,
+    codeSent: (p, c) => `Delivery code sent to ${p}${c ? ' via ' + c : ''}. Ask the customer for the 6-digit code.`, codeNotSent: 'Code could not be sent. The customer can see the code in the Sri Sai app (Orders → Show delivery code). Otherwise call the store.',
+    enterCode: 'Customer delivery code', resendCode: 'Resend code', amountDue: 'Collect from customer', howPaid: 'How did the customer pay?', cash: 'Cash', upi: 'UPI', split: 'Cash + UPI',
+    cashAmt: 'Cash received (₹)', upiAmt: 'UPI received (₹)', upiRef: 'UPI transaction ref / UTR (from customer\'s payment screen)', diffReason: 'Why is the amount different?',
+    scanQr: 'Customer scans this official Sri Sai QR', noQr: 'Store UPI QR is not set up. Accept cash, or ask the owner to add the store UPI ID in Admin → Settings.',
+    upiWarn: 'Check the payment on the customer\'s phone: correct amount, paid to Sri Sai, status Successful. A screenshot alone is not proof — the owner verifies every UPI payment.',
+    complete: 'Complete delivery', delivered: 'Delivered ✓', done: 'Delivery completed and payment recorded.',
+    deliveries: 'Deliveries', collected: 'Collected', cashIn: 'Cash with you', upiPending: 'UPI awaiting check', handover: 'Hand over cash', handoverPending: (a) => `Handover of ₹${a} waiting for owner to count and confirm.`,
+    handoverAmt: 'Cash you are handing over (₹)', handoverSent: 'Handover request sent. The owner will count and confirm.', history: 'Today\'s deliveries', noRows: 'No deliveries on this day.',
+    recorded: 'Recorded', verified: 'Verified', flagged: 'Flagged', pending: 'Pending', logout: 'Sign out', notStaff: 'Not staff', adminLink: 'Open admin portal', releaseReason: 'Why are you releasing this order?', issueReason: 'Describe the problem (customer not reachable, wrong address…)',
+    packedHandoff: 'Packed. It is now in the pool for a delivery partner.', newOrderAlert: 'New order waiting!', scheduled: 'Scheduled', handovers: 'Handovers', confirmed: 'Confirmed', requested: 'Waiting', rejected: 'Rejected'
+  },
+  te: {
+    pool: 'కొత్తవి', mine: 'నా ఆర్డర్లు', today: 'ఈరోజు', msgs: 'సందేశాలు', online: 'ఆన్‌లైన్', offline: 'ఆఫ్‌లైన్', goOnline: 'కొత్త ఆర్డర్లు పొందడానికి ఆన్‌లైన్ అవ్వండి.',
+    claim: 'ఆర్డర్ తీసుకో', noPool: 'ప్రస్తుతం కొత్త ఆర్డర్లు లేవు.', noMine: 'చురుకైన ఆర్డర్లు లేవు. కొత్తవి నుండి తీసుకోండి.', items: 'వస్తువులు',
+    startPacking: 'ప్యాకింగ్ ప్రారంభించు', markPacked: 'ప్యాక్ అయింది', startDelivery: 'డెలివరీ ప్రారంభించు', reached: 'కస్టమర్ వద్దకు చేరాను', navigate: 'దారి చూపు', call: 'కాల్', release: 'ఆర్డర్ వదిలేయి', issue: 'సమస్య తెలియజేయి', open: 'తెరువు',
+    checklist: 'ప్యాకింగ్ జాబితా', notAvail: 'అందుబాటులో లేదు', undo: 'రద్దు', left: (n) => `ఇంకా ${n} వస్తువులు టిక్ చేయాలి`,
+    codeSent: (p, c) => `డెలివరీ కోడ్ ${p} కు పంపాము${c ? ' (' + c + ')' : ''}. కస్టమర్‌ను 6 అంకెల కోడ్ అడగండి.`, codeNotSent: 'కోడ్ పంపలేకపోయాము. కస్టమర్ శ్రీ సాయి యాప్‌లో (ఆర్డర్లు → డెలివరీ కోడ్) చూడవచ్చు. లేకపోతే స్టోర్‌కు కాల్ చేయండి.',
+    enterCode: 'కస్టమర్ డెలివరీ కోడ్', resendCode: 'కోడ్ మళ్ళీ పంపు', amountDue: 'కస్టమర్ నుండి తీసుకోవాల్సింది', howPaid: 'కస్టమర్ ఎలా చెల్లించారు?', cash: 'నగదు', upi: 'UPI', split: 'నగదు + UPI',
+    cashAmt: 'నగదు (₹)', upiAmt: 'UPI (₹)', upiRef: 'UPI ట్రాన్సాక్షన్ రెఫ్ / UTR (కస్టమర్ ఫోన్‌లో)', diffReason: 'మొత్తం ఎందుకు తేడా ఉంది?',
+    scanQr: 'కస్టమర్ ఈ అధికారిక శ్రీ సాయి QR స్కాన్ చేయాలి', noQr: 'స్టోర్ UPI QR సెట్ చేయలేదు. నగదు తీసుకోండి లేదా యజమానిని అడగండి.',
+    upiWarn: 'కస్టమర్ ఫోన్‌లో చెల్లింపు చూడండి: సరైన మొత్తం, శ్రీ సాయి కి, Successful. స్క్రీన్‌షాట్ మాత్రమే రుజువు కాదు — ప్రతి UPI ని యజమాని తనిఖీ చేస్తారు.',
+    complete: 'డెలివరీ పూర్తి చేయి', delivered: 'డెలివరీ అయింది ✓', done: 'డెలివరీ పూర్తయింది, చెల్లింపు నమోదైంది.',
+    deliveries: 'డెలివరీలు', collected: 'వసూలు', cashIn: 'మీ వద్ద నగదు', upiPending: 'తనిఖీ కావాల్సిన UPI', handover: 'నగదు అప్పగించు', handoverPending: (a) => `₹${a} అప్పగింత యజమాని నిర్ధారణ కోసం వేచి ఉంది.`,
+    handoverAmt: 'అప్పగిస్తున్న నగదు (₹)', handoverSent: 'అప్పగింత అభ్యర్థన పంపాము. యజమాని లెక్కించి నిర్ధారిస్తారు.', history: 'ఈరోజు డెలివరీలు', noRows: 'ఈ రోజు డెలివరీలు లేవు.',
+    recorded: 'నమోదు', verified: 'ధృవీకరించబడింది', flagged: 'సమస్య', pending: 'పెండింగ్', logout: 'లాగ్ అవుట్', notStaff: 'సిబ్బంది కాదు', adminLink: 'అడ్మిన్ పోర్టల్', releaseReason: 'ఈ ఆర్డర్ ఎందుకు వదిలేస్తున్నారు?', issueReason: 'సమస్య వివరించండి (కస్టమర్ అందుబాటులో లేరు, తప్పు చిరునామా…)',
+    packedHandoff: 'ప్యాక్ అయింది. ఇప్పుడు డెలివరీ వ్యక్తి కోసం పూల్‌లో ఉంది.', newOrderAlert: 'కొత్త ఆర్డర్ వచ్చింది!', scheduled: 'షెడ్యూల్', handovers: 'అప్పగింతలు', confirmed: 'నిర్ధారించబడింది', requested: 'వేచి ఉంది', rejected: 'తిరస్కరించబడింది'
+  }
+};
+const W = { lang: localStorage.getItem('ss_wlang') || 'en', staff: null, uid: null, tab: 'mine', pool: [], mine: [], msgs: [], settings: {}, shift: null, summary: null, date: istToday(), detail: null, delivery: {} };
+const t = (k, ...a) => { const v = L[W.lang][k] ?? L.en[k]; return typeof v === 'function' ? v(...a) : v; };
+const canDeliver = () => (W.staff.permissions || []).some(p => p === '*' || p === 'staff.deliver');
+const canPack = () => (W.staff.permissions || []).some(p => p === '*' || p === 'staff.pack');
+const statusTxt = (s) => STATUS_LABEL[W.lang][s] || s;
+
+async function start() {
+  const { user, staff } = await staffSession({ title: 'Sri Sai Staff', subtitle: W.lang === 'te' ? 'సిబ్బంది పోర్టల్' : 'Packing & delivery portal', lang: W.lang });
+  W.staff = staff; W.uid = user.uid;
+  if (!canPack()) { document.body.innerHTML = `<div class="empty"><p>${esc(t('notStaff'))}</p><a class="btn btn-primary mt" href="admin.html">${esc(t('adminLink'))}</a></div>`; return; }
+  mountShell();
+  onValue(ref(db, `staff/${W.uid}/shift`), (s) => { W.shift = s.val(); renderHead(); });
+  onValue(ref(db, 'settings'), (s) => { W.settings = s.val() || {}; });
+  let firstPool = true; const seenPool = new Set();
+  onValue(ref(db, 'orderPool'), (s) => {
+    const list = Object.entries(s.val() || {}).map(([k, v]) => ({ ...v, key: k }));
+    W.pool = list.filter(o => canDeliver() ? true : o.status !== 'packed').sort((a, b) => (a.createdAtMs || 0) - (b.createdAtMs || 0));
+    const fresh = W.pool.filter(o => !seenPool.has(o.key));
+    W.pool.forEach(o => seenPool.add(o.key));
+    if (!firstPool && fresh.length && W.shift?.status === 'online') alertNew();
+    firstPool = false;
+    renderNavCounts(); if (W.tab === 'pool') renderTab();
+  }, (e) => toast(e.message, 'error'));
+  onValue(query(ref(db, 'orders'), orderByChild('claimedByUid'), equalTo(W.uid)), (s) => {
+    W.mine = Object.entries(s.val() || {}).map(([k, v]) => ({ ...v, _key: k })).filter(o => ['accepted', 'packing', 'packed', 'out_for_delivery', 'placed'].includes(o.status)).sort((a, b) => (a.createdAtMs || 0) - (b.createdAtMs || 0));
+    renderNavCounts(); if (W.tab === 'mine') renderTab();
+    if (W.detail) renderDetail();
+  });
+  onValue(query(ref(db, 'staffMessages'), orderByChild('at'), limitToLast(40)), (s) => {
+    W.msgs = Object.values(s.val() || {}).filter(m => m.to === 'all' || m.to === W.uid).sort((a, b) => b.at - a.at);
+    renderNavCounts(); if (W.tab === 'msgs') renderTab();
+  });
+  setInterval(() => { if (W.shift?.status === 'online' && navigator.onLine) api('/api/staff/heartbeat', { body: {} }).catch(() => {}); }, 60000);
+  setTab(W.mine.length ? 'mine' : 'pool');
+}
+
+function mountShell() {
+  document.body.innerHTML = `<header class="w-head"><div class="who"><b id="wName"></b><span id="wRole"></span></div><button class="shift-btn off" id="shiftBtn"></button><button class="lang-btn" id="wLang"></button><button class="lang-btn" id="wMenu" aria-label="Menu">⋮</button></header>
+    <main class="w-main" id="wView"></main>
+    <nav class="wnav"><button data-tab="pool"><span class="i">🆕</span><span class="l"></span><span class="cnt" hidden></span></button><button data-tab="mine"><span class="i">📦</span><span class="l"></span><span class="cnt" hidden></span></button><button data-tab="today"><span class="i">💰</span><span class="l"></span></button><button data-tab="msgs"><span class="i">💬</span><span class="l"></span><span class="cnt" hidden></span></button></nav>`;
+  watchNetwork({ offline: W.lang === 'te' ? 'ఆఫ్‌లైన్. ఇంటర్నెట్ వచ్చే వరకు చర్యలు పని చేయవు.' : 'You are offline. Actions will not work until you are back online.' });
+  $$('.wnav button').forEach(b => b.onclick = () => setTab(b.dataset.tab));
+  $('#wLang').onclick = () => { W.lang = W.lang === 'te' ? 'en' : 'te'; localStorage.setItem('ss_wlang', W.lang); renderHead(); renderTab(); if (W.detail) renderDetail(); };
+  $('#shiftBtn').onclick = (e) => busy(e.currentTarget, async () => {
+    const go = W.shift?.status !== 'online';
+    try { await api('/api/staff/shift', { body: { status: go ? 'online' : 'offline' } }); toast(go ? t('online') : t('offline'), 'ok'); } catch (err) { toast(err.message, 'error'); }
+  });
+  $('#wMenu').onclick = () => {
+    const s = sheet({ title: W.staff.name, body: `<div class="col gap">${W.staff.permissions.includes('*') || W.staff.permissions.some(p => p.startsWith('orders.') || p.startsWith('finance.')) ? `<a class="btn btn-ghost btn-block" href="admin.html">${esc(t('adminLink'))}</a>` : ''}<button class="btn btn-danger-ghost btn-block" id="wOut">${esc(t('logout'))}</button></div>` });
+    s.body.querySelector('#wOut').onclick = async () => { if (W.shift?.status === 'online') await api('/api/staff/shift', { body: { status: 'offline' } }).catch(() => {}); await signOut(auth); location.reload(); };
+  };
+  renderHead();
+}
+function renderHead() {
+  if (!$('#wName')) return;
+  $('#wName').textContent = W.staff.name;
+  $('#wRole').textContent = W.staff.roleLabel || W.staff.role;
+  const on = W.shift?.status === 'online';
+  const b = $('#shiftBtn'); b.className = 'shift-btn ' + (on ? 'on' : 'off'); b.innerHTML = `<span class="d"></span>${esc(on ? t('online') : t('offline'))}`;
+  $('#wLang').textContent = W.lang === 'te' ? 'EN' : 'తె';
+  const labels = { pool: t('pool'), mine: t('mine'), today: t('today'), msgs: t('msgs') };
+  $$('.wnav button').forEach(x => { x.querySelector('.l').textContent = labels[x.dataset.tab]; });
+}
+function renderNavCounts() {
+  const set = (tab, n) => { const c = $(`.wnav [data-tab="${tab}"] .cnt`); if (c) { c.hidden = !n; c.textContent = n; } };
+  set('pool', W.pool.length); set('mine', W.mine.length);
+  const lastSeen = Number(localStorage.getItem('ss_wmsg') || 0);
+  set('msgs', W.msgs.filter(m => m.at > lastSeen).length);
+}
+function setTab(tab) { W.tab = tab; $$('.wnav button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab)); renderTab(); scrollTo({ top: 0 }); }
+function renderTab() {
+  const v = $('#wView'); if (!v) return;
+  if (W.tab === 'pool') v.innerHTML = poolView();
+  else if (W.tab === 'mine') v.innerHTML = mineView();
+  else if (W.tab === 'msgs') { v.innerHTML = msgsView(); localStorage.setItem('ss_wmsg', String(Date.now())); renderNavCounts(); }
+  else { v.innerHTML = '<div class="skel" style="height:200px"></div>'; loadSummary(); }
+}
+function alertNew() {
+  toast(t('newOrderAlert'), 'warn', 5000);
+  try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch { /* ignore */ }
+  try { const a = new AudioContext(); const o = a.createOscillator(); o.frequency.value = 880; o.connect(a.destination); o.start(); setTimeout(() => { o.stop(); a.close(); }, 350); } catch { /* ignore */ }
+}
+
+// ---------- Pool & my orders ----------
+function poolView() {
+  const head = W.shift?.status !== 'online' ? `<div class="notice notice-warn mb">${esc(t('goOnline'))}</div>` : '';
+  if (!W.pool.length) return head + `<div class="empty"><div class="em">🕊️</div><p>${esc(t('noPool'))}</p></div>`;
+  return head + W.pool.map(o => `<div class="oc"><div class="top"><div><div class="id">#${esc(o.id)}</div><div class="meta">${o.itemCount || 0} ${esc(t('items'))} · ${esc(timeAgo(o.createdAtMs, W.lang))}${o.area ? ' · 📍 ' + esc(o.area) : ''}</div>${o.scheduledSlot ? `<div class="meta">🕒 ${esc(t('scheduled'))}: ${esc(o.scheduledSlot)}</div>` : ''}${o.packedBy ? `<div class="meta">📦 ${esc(o.packedBy)}</div>` : ''}</div><div class="col" style="align-items:flex-end"><div class="amt">${rupees(o.total)}</div><span class="badge ${o.status === 'packed' ? 'b-orange' : 'b-blue'}">${esc(statusTxt(o.status))}</span></div></div>
+    <div class="acts"><button class="btn btn-primary btn-lg full" data-claim="${esc(o.key)}" ${W.shift?.status !== 'online' ? 'disabled' : ''}>${esc(t('claim'))}</button></div></div>`).join('');
+}
+function mineView() {
+  if (!W.mine.length) return `<div class="empty"><div class="em">📦</div><p>${esc(t('noMine'))}</p></div>`;
+  return W.mine.map(o => {
+    const c = o.customer || {};
+    return `<div class="oc"><div class="top"><div><div class="id">#${esc(o.id)}</div><div class="meta">${esc(c.name || '')}${c.landmark ? ' · ' + esc(c.landmark) : ''}</div></div><div class="col" style="align-items:flex-end"><div class="amt">${rupees(o.amountDue ?? o.total)}</div><span class="badge ${o.status === 'out_for_delivery' ? 'b-orange' : 'b-blue'}">${esc(statusTxt(o.status))}</span></div></div>
+      <div class="acts"><button class="btn btn-primary btn-lg full" data-open="${esc(o._key)}">${esc(t('open'))} ›</button></div></div>`;
+  }).join('');
+}
+document.addEventListener('click', (e) => {
+  const c = e.target.closest('[data-claim]');
+  if (c) busy(c, async () => { try { await api('/api/staff/claim-order', { body: { pushKey: c.dataset.claim } }); toast(W.lang === 'te' ? 'ఆర్డర్ మీకు కేటాయించబడింది' : 'Order is now yours', 'ok'); setTab('mine'); openDetail(c.dataset.claim); } catch (err) { toast(err.message, 'error', 5000); } });
+  const o = e.target.closest('[data-open]');
+  if (o) openDetail(o.dataset.open);
+});
+
+// ---------- Order detail ----------
+let detailSheet = null;
+function openDetail(key) {
+  W.detail = key;
+  detailSheet = sheet({ title: '', wide: true, body: '<div id="od"></div>', onClose: () => { W.detail = null; detailSheet = null; } });
+  renderDetail();
+}
+function renderDetail() {
+  if (!detailSheet) return;
+  const el = detailSheet.body.querySelector('#od');
+  const o = W.mine.find(x => x._key === W.detail);
+  if (!o) { el.innerHTML = `<div class="empty"><p>${W.lang === 'te' ? 'ఈ ఆర్డర్ ఇప్పుడు మీ వద్ద లేదు.' : 'This order is no longer assigned to you.'}</p></div>`; return; }
+  const c = o.customer || {};
+  const items = itemsOf(o);
+  const checks = o.packingChecks || {}, un = o.unavailableItems || {};
+  const left = items.filter((_, i) => !checks[i] && !un[i]).length;
+  const mapQ = c.geo && c.geo.lat ? `${c.geo.lat},${c.geo.lng}` : `${c.address || ''} ${c.landmark || ''} ${c.pin || ''} Anantapur`;
+  const packing = ['accepted', 'packing'].includes(o.status);
+  let html = `<div class="row between"><div><div class="id" style="font-size:22px;font-weight:800">#${esc(o.id)}</div><div class="small muted">${esc(fmtDateTime(o.createdAtMs))}</div></div><span class="badge b-blue">${esc(statusTxt(o.status))}</span></div>
+    <div class="card mt"><div class="strong">${esc(c.name || '')}</div><div class="small">${esc(c.address || '')}${c.landmark ? ', ' + esc(c.landmark) : ''}${c.pin ? ' — ' + esc(c.pin) : ''}</div>${c.notes ? `<div class="notice notice-info mt">📝 ${esc(c.notes)}</div>` : ''}${c.scheduledSlot ? `<div class="small mt">🕒 ${esc(c.scheduledSlot)}</div>` : ''}
+      ${canDeliver() && ['packed', 'out_for_delivery'].includes(o.status) ? `<div class="acts" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px"><a class="btn btn-ghost" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(mapQ)}">🧭 ${esc(t('navigate'))}</a><a class="btn btn-ghost" href="tel:+91${esc(c.phone || '')}">📞 ${esc(t('call'))}</a></div>` : ''}
+    </div>`;
+  // Checklist
+  html += `<div class="card"><div class="card-title">${esc(t('checklist'))} (${items.length})</div>${items.map((it, i) => `<div class="chk ${checks[i] ? 'done' : ''} ${un[i] ? 'na' : ''}"><div><div class="nm">${esc(W.lang === 'te' && it.nameTe ? it.nameTe : it.name)}</div><div class="q"><b>× ${Number(it.quantity) || 0}</b> · ${esc(it.unit || '')} · ${rupees(it.price)}</div>${packing ? `<button class="na-btn" data-pi="${i}" data-st="${un[i] ? 'pending' : 'unavailable'}">${esc(un[i] ? t('undo') : t('notAvail'))}</button>` : ''}</div>${packing && !un[i] ? `<button class="tick" data-pi="${i}" data-st="${checks[i] ? 'pending' : 'packed'}" aria-label="Packed">${checks[i] ? '✓' : ''}</button>` : (checks[i] ? '<span style="color:var(--brand);font-size:22px">✓</span>' : '')}</div>`).join('')}
+    ${packing && left ? `<div class="small muted mt">${esc(t('left', left))}</div>` : ''}</div>`;
+  html += `<div class="big-actions">`;
+  if (o.status === 'accepted') html += `<button class="btn btn-primary btn-lg" data-adv="packing">${esc(t('startPacking'))}</button>`;
+  if (packing) html += `<button class="btn btn-primary btn-lg" data-adv="packed" ${left ? 'disabled' : ''}>${esc(t('markPacked'))} · ${rupees(o.amountDue ?? o.total)}</button>`;
+  if (o.status === 'packed' && canDeliver()) html += `<button class="btn btn-primary btn-lg" data-adv="out_for_delivery">🛵 ${esc(t('startDelivery'))}</button>`;
+  if (o.status === 'out_for_delivery') html += deliveryBlock(o);
+  html += `<div class="row gap">${o.status !== 'out_for_delivery' ? `<button class="btn btn-ghost grow" data-release="1">${esc(t('release'))}</button>` : ''}${['packed', 'out_for_delivery'].includes(o.status) && canDeliver() ? `<button class="btn btn-danger-ghost grow" data-issue="1">⚠️ ${esc(t('issue'))}</button>` : ''}</div></div>`;
+  el.innerHTML = html;
+  bindDetail(o);
+}
+function deliveryBlock(o) {
+  const d = W.delivery[o._key] || (W.delivery[o._key] = { method: 'cash' });
+  const due = Number(o.amountDue ?? o.total) || 0;
+  if (!o.arrivedAt) return `<button class="btn btn-accent btn-lg" data-reached="1">📍 ${esc(t('reached'))}</button>`;
+  const ch = o.deliveryOtp?.channel;
+  const upiId = String(W.settings.merchantUpiId || '').trim();
+  const showQr = d.method !== 'cash';
+  const upiDefault = d.method === 'split' ? '' : due;
+  return `<div class="notice ${ch === 'failed' ? 'notice-warn' : 'notice-info'}">${esc(ch === 'failed' ? t('codeNotSent') : t('codeSent', (o.customer?.phone || '').replace(/^(\d{2})\d{4}/, '$1****'), ch === 'whatsapp' ? 'WhatsApp' : ch === 'sms' ? 'SMS' : ''))}</div>
+    <div class="due-box"><div class="k">${esc(t('amountDue'))}</div><div class="v">${rupees(due)}</div></div>
+    <div class="card"><div class="card-title">${esc(t('howPaid'))}</div>
+      <div class="pm">${['cash', 'upi', 'split'].map(m => `<button data-pm="${m}" class="${d.method === m ? 'on' : ''}">${m === 'cash' ? '💵' : m === 'upi' ? '📱' : '💵+📱'}<br>${esc(t(m))}</button>`).join('')}</div>
+      ${showQr ? (upiId ? `<div class="mt"><div class="small strong center mb">${esc(t('scanQr'))}</div><div class="qr" id="qrBox"></div><div class="tiny muted center mt">${esc(W.settings.merchantUpiName || 'Sri Sai')} · ${esc(upiId)}</div></div>` : `<div class="notice notice-warn mt">${esc(t('noQr'))}</div>`) : ''}
+      ${d.method !== 'upi' ? `<label class="field mt"><span>${esc(t('cashAmt'))}</span><input id="pCash" inputmode="decimal" value="${esc(d.cash ?? (d.method === 'cash' ? due : ''))}"></label>` : ''}
+      ${d.method !== 'cash' ? `<label class="field"><span>${esc(t('upiAmt'))}</span><input id="pUpi" inputmode="decimal" value="${esc(d.upi ?? upiDefault)}"></label><label class="field"><span>${esc(t('upiRef'))}</span><input id="pRef" autocomplete="off" autocapitalize="characters" maxlength="35" value="${esc(d.ref || '')}"></label><div class="notice notice-warn small">${esc(t('upiWarn'))}</div>` : ''}
+      <label class="field mt" id="diffWrap" hidden><span>${esc(t('diffReason'))}</span><input id="pDiff" maxlength="200" value="${esc(d.diff || '')}"></label>
+    </div>
+    <div class="card"><label class="field"><span>🔐 ${esc(t('enterCode'))}</span><input id="pOtp" class="otp-input" inputmode="numeric" maxlength="6" autocomplete="off" value="${esc(d.otp || '')}"></label>
+      <button class="btn btn-primary btn-lg btn-block" data-complete="1">✓ ${esc(t('complete'))}</button>
+      <button class="btn btn-ghost btn-block mt" data-reached="1">↻ ${esc(t('resendCode'))}</button></div>`;
+}
+function upiQrSvg(amount, orderId) {
+  const pa = String(W.settings.merchantUpiId || '').trim();
+  const pn = String(W.settings.merchantUpiName || 'Sri Sai');
+  const uri = `upi://pay?pa=${encodeURIComponent(pa)}&pn=${encodeURIComponent(pn)}&am=${Number(amount).toFixed(2)}&cu=INR&tn=${encodeURIComponent('Order ' + orderId)}`;
+  const qr = qrcode(0, 'M'); qr.addData(uri); qr.make();
+  return qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
+}
+function bindDetail(o) {
+  const el = detailSheet.body;
+  const key = o._key;
+  const d = W.delivery[key];
+  el.querySelectorAll('[data-pi]').forEach(b => b.onclick = () => busy(b, async () => {
+    try { await api('/api/staff/order/packing-item', { body: { pushKey: key, index: Number(b.dataset.pi), state: b.dataset.st } }); } catch (e) { toast(e.message, 'error'); }
+  }));
+  el.querySelectorAll('[data-adv]').forEach(b => b.onclick = () => busy(b, async () => {
+    try {
+      await api('/api/staff/order/advance', { body: { pushKey: key, to: b.dataset.adv } });
+      if (b.dataset.adv === 'packed' && !canDeliver()) { toast(t('packedHandoff'), 'ok', 5000); detailSheet?.close(); }
+    } catch (e) { toast(e.message, 'error', 5000); }
+  }));
+  el.querySelectorAll('[data-reached]').forEach(b => b.onclick = () => busy(b, async () => {
+    try { const r = await api('/api/staff/order/reached', { body: { pushKey: key } }); toast(r.sent ? '✓ ' + (W.lang === 'te' ? 'కోడ్ పంపాము' : 'Code sent') : t('codeNotSent'), r.sent ? 'ok' : 'warn', 6000); } catch (e) { toast(e.message, 'error', 6000); }
+  }));
+  el.querySelector('[data-release]')?.addEventListener('click', async () => {
+    const reason = await confirmDialog(t('release') + '?', { okText: t('release'), input: { label: t('releaseReason'), min: 3, minMsg: t('releaseReason') } });
+    if (!reason) return;
+    try { await api('/api/staff/release-order', { body: { pushKey: key, reason } }); detailSheet?.close(); } catch (e) { toast(e.message, 'error'); }
+  });
+  el.querySelector('[data-issue]')?.addEventListener('click', async () => {
+    const reason = await confirmDialog(t('issue'), { okText: t('issue'), danger: true, input: { label: t('issueReason'), min: 3, minMsg: t('issueReason') } });
+    if (!reason) return;
+    try { await api('/api/staff/order/report-issue', { body: { pushKey: key, reason } }); toast('✓', 'ok'); } catch (e) { toast(e.message, 'error'); }
+  });
+  if (!d) return;
+  const due = Number(o.amountDue ?? o.total) || 0;
+  const keep = () => {
+    const v = (id) => el.querySelector(id)?.value;
+    if (el.querySelector('#pCash')) d.cash = v('#pCash');
+    if (el.querySelector('#pUpi')) d.upi = v('#pUpi');
+    if (el.querySelector('#pRef')) d.ref = v('#pRef');
+    if (el.querySelector('#pDiff')) d.diff = v('#pDiff');
+    if (el.querySelector('#pOtp')) d.otp = v('#pOtp');
+    const cash = d.method === 'upi' ? 0 : Number(d.cash || 0), upi = d.method === 'cash' ? 0 : Number(d.upi || 0);
+    const dw = el.querySelector('#diffWrap'); if (dw) dw.hidden = Math.abs(cash + upi - due) < 0.01;
+    const qb = el.querySelector('#qrBox'); if (qb) { const amt = d.method === 'split' ? upi : (upi || due); if (amt > 0) { if (qb.dataset.amt !== String(amt)) { qb.innerHTML = upiQrSvg(amt, o.id); qb.dataset.amt = String(amt); } } else qb.innerHTML = '<span class="small muted">Enter UPI amount</span>'; }
+  };
+  el.querySelectorAll('#pCash,#pUpi,#pRef,#pDiff,#pOtp').forEach(i => i.addEventListener('input', () => { if (i.id === 'pOtp') i.value = i.value.replace(/\D/g, '').slice(0, 6); if (i.id === 'pRef') i.value = i.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); keep(); }));
+  el.querySelectorAll('[data-pm]').forEach(b => b.onclick = () => { keep(); d.method = b.dataset.pm; d.cash = undefined; d.upi = undefined; renderDetail(); });
+  keep();
+  el.querySelector('[data-complete]')?.addEventListener('click', (ev) => busy(ev.currentTarget, async () => {
+    keep();
+    const payment = { method: d.method, cashAmount: d.method === 'upi' ? 0 : Number(d.cash || 0), upiAmount: d.method === 'cash' ? 0 : Number(d.upi || 0), upiRef: d.ref || '', differenceReason: d.diff || '' };
+    if (!/^\d{6}$/.test(d.otp || '')) { toast(W.lang === 'te' ? '6 అంకెల కోడ్ నమోదు చేయండి' : 'Enter the 6-digit code from the customer', 'warn'); return; }
+    try {
+      await api('/api/staff/order/complete', { body: { pushKey: key, otp: d.otp, payment } });
+      delete W.delivery[key];
+      detailSheet?.close();
+      const ok = sheet({ title: '', body: `<div class="center"><div style="font-size:60px">✅</div><h2>${esc(t('delivered'))}</h2><p class="mt">#${esc(o.id)} · ${rupees(payment.cashAmount + payment.upiAmount)}</p><p class="small muted mt">${esc(t('done'))}</p><button class="btn btn-primary btn-lg btn-block mt-l" id="okDone">OK</button></div>` });
+      ok.body.querySelector('#okDone').onclick = () => ok.close();
+    } catch (e) {
+      if (e.code === 'INVALID_OTP' || e.code === 'OTP_EXPIRED') { d.otp = ''; const i = el.querySelector('#pOtp'); if (i) { i.value = ''; i.focus(); } }
+      if (e.code === 'AMOUNT_MISMATCH') { const dw = el.querySelector('#diffWrap'); if (dw) dw.hidden = false; }
+      toast(e.message, 'error', 7000);
+    }
+  }));
+}
+
+// ---------- Today / collections / handover ----------
+async function loadSummary() {
+  const v = $('#wView');
+  try {
+    const r = await api('/api/staff/summary?date=' + encodeURIComponent(W.date));
+    W.summary = r;
+    if (W.tab !== 'today') return;
+    const p = r.period;
+    v.innerHTML = `<div class="row between mb"><input type="date" class="input" id="sumDate" value="${esc(W.date)}" max="${esc(istToday())}" style="max-width:180px"><button class="btn btn-ghost btn-sm" id="sumRefresh">↻</button></div>
+      <div class="stats">
+        <div class="stat"><div class="k">${esc(t('deliveries'))}</div><div class="v">${p.deliveries}</div></div>
+        <div class="stat"><div class="k">${esc(t('collected'))}</div><div class="v">${rupees(p.collected)}</div></div>
+        <div class="stat"><div class="k">💵 ${esc(t('cash'))}</div><div class="v">${rupees(p.cash)}</div></div>
+        <div class="stat"><div class="k">📱 ${esc(t('upi'))}</div><div class="v">${rupees(p.upi)}</div></div>
+        <div class="stat hl"><div class="k">${esc(t('cashIn'))}</div><div class="v">${rupees(r.cashInHand)}</div></div>
+        <div class="stat"><div class="k">${esc(t('upiPending'))}</div><div class="v">${rupees(r.upiPendingAll)}</div></div>
+      </div>
+      ${canDeliver() ? (r.pendingHandover ? `<div class="notice notice-info mt">${esc(t('handoverPending', r.pendingHandover.amount))}</div>` : (r.cashInHand > 0 ? `<button class="btn btn-accent btn-lg btn-block mt" id="hoBtn">💵 ${esc(t('handover'))} · ${rupees(r.cashInHand)}</button>` : '')) : ''}
+      <div class="card mt"><div class="card-title">${esc(t('history'))}</div>${(r.rows || []).length ? r.rows.map(x => `<div class="bill-row" style="align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--line-2)"><span><b>#${esc(x.orderId)}</b> <span class="muted small">${esc(fmtTime(x.deliveredAt))}</span><br><span class="small">${x.cash ? '💵 ' + rupees(x.cash) + ' ' : ''}${x.upi ? '📱 ' + rupees(x.upi) + ' ' : ''}${x.upi ? `<span class="badge ${x.upiStatus === 'verified' ? 'b-green' : x.upiStatus === 'flagged' ? 'b-red' : 'b-amber'}">${esc(t(x.upiStatus === 'verified' ? 'verified' : x.upiStatus === 'flagged' ? 'flagged' : 'pending'))}</span>` : ''}${Math.abs(x.difference || 0) > 0.009 ? ` <span class="badge b-red">Δ ${rupees(x.difference)}</span>` : ''}</span></span><b>${rupees(x.cash + x.upi)}</b></div>`).join('') : `<p class="muted small">${esc(t('noRows'))}</p>`}</div>
+      ${(r.handovers || []).length ? `<div class="card"><div class="card-title">${esc(t('handovers'))}</div>${r.handovers.map(x => `<div class="bill-row"><span>${esc(fmtDateTime(x.requestedAt))}<br><span class="badge ${x.status === 'confirmed' ? 'b-green' : x.status === 'rejected' ? 'b-red' : 'b-amber'}">${esc(t(x.status) || x.status)}</span>${x.adminNote ? ` <span class="small muted">${esc(x.adminNote)}</span>` : ''}</span><b>${rupees(x.receivedAmount ?? x.declaredAmount)}</b></div>`).join('')}</div>` : ''}`;
+    $('#sumDate').onchange = (e) => { W.date = e.target.value || istToday(); renderTab(); };
+    $('#sumRefresh').onclick = () => renderTab();
+    $('#hoBtn')?.addEventListener('click', async () => {
+      const s = sheet({ title: t('handover'), body: `<label class="field"><span>${esc(t('handoverAmt'))}</span><input id="hoAmt" inputmode="decimal" value="${esc(r.cashInHand)}"></label><label class="field"><span>Note</span><input id="hoNote" maxlength="200"></label><button class="btn btn-primary btn-lg btn-block" id="hoGo">${esc(t('handover'))}</button>` });
+      s.body.querySelector('#hoGo').onclick = (ev) => busy(ev.currentTarget, async () => {
+        try { await api('/api/staff/handover-request', { body: { amount: Number(s.body.querySelector('#hoAmt').value), note: s.body.querySelector('#hoNote').value } }); s.close(); toast(t('handoverSent'), 'ok', 5000); renderTab(); } catch (e) { toast(e.message, 'error', 5000); }
+      });
+    });
+  } catch (e) { v.innerHTML = `<div class="notice notice-danger">${esc(e.message)}</div>`; }
+}
+function msgsView() {
+  if (!W.msgs.length) return `<div class="empty"><div class="em">💬</div><p>${W.lang === 'te' ? 'సందేశాలు లేవు' : 'No messages from the owner.'}</p></div>`;
+  return W.msgs.map(m => `<div class="msg"><div class="small muted">${esc(m.byName || 'Owner')} · ${esc(fmtDateTime(m.at))}</div><div class="mt" style="margin-top:4px;white-space:pre-wrap">${esc(m.text)}</div></div>`).join('');
+}
+
+start();
