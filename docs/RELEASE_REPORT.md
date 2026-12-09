@@ -9,7 +9,16 @@ Branch: `claude/vigilant-brahmagupta-phjxwt`, merged into `main`.
 - Cloud Functions: not deployed. Billing is off for the Firebase project, so functions cannot run there; the API sends order notifications.
 - Live check: `node tests/smoke-live.mjs` passes (store, search, cart, checkout, worker and admin portals, policy pages). Real orders still need a sign-in test by the owner.
 
-## Update: Redesign batch 3 — worker and admin panels, performance (built and tested, not yet released)
+## Update: Redesign batch 3 — worker and admin panels, performance (deployed 2026-12-09)
+
+- API: Worker version `b375d482-59a3-4674-8766-881fe7916f58`. Roll back to the previous version `d4e7f878-f932-420b-8f3a-71a1299df94c` with `npx wrangler rollback` in `worker/`.
+- Database rules: no change. The live rules were read back and match `database.rules.json`. The rules and a full database export from just before (27 products, 130 orders, 11 customers, 4 staff, 13 categories) were saved outside the repository.
+- Website: `gh-pages` commit `52f5d43` (source `7aa3ff7`). The previous build is `517b923`. The service worker cache is now `sri-sai-v34`.
+- `main`: fast-forwarded from `aaaae51` to `7aa3ff7`.
+- Live checks passed: `node tests/smoke-live.mjs`; the new admin endpoints refuse requests without sign-in; the home, admin and worker pages load with no page errors on a 360px screen; the home page asks for the product list once and no longer loads Google's sign-in helper on first visit.
+- Lighthouse on the live site (mobile): Performance 88 (was 87), Accessibility 100, Best Practices 96, SEO 100; first paint 1.3 s, largest paint 3.9 s, layout shift 0.012. The test ran after closing time, so the largest element was the "Store is closed now" notice, which is drawn once the store settings arrive. The Best Practices item is product photos linked from other shops' websites (Flipkart, BigBasket, Zepto) that the test machine cannot reach.
+- Android: the app needs a new build and upload to show these changes.
+
 
 What changed
 - Worker panel: tabs are now Available / My orders / Completed / Messages with clear icons. My orders shows each order's progress (5-step bar), item count and how long ago it was placed; orders on the way have one-tap Navigate (Google Maps) and Call buttons on the card. The order screen always has Call, and Navigate for delivery workers. Completed shows today's (or any day's) deliveries with the time each took, the customer's stars, average time per order and ride time, customer rating, tips, then the money section (cash, UPI, cash with you, hand-over) as before. Packing staff see packed count and average packing time. The panel opens on My orders when you already have orders.
@@ -36,7 +45,7 @@ Preview (360 px phone, local test data): `docs/screenshots/batch3-preview.png`.
 
 Release steps (after approval): back up the rules and database, deploy the API, publish the website (no rules change), fast-forward `main`, run `node tests/smoke-live.mjs`, run Lighthouse on the live site. Roll back: `npx wrangler rollback` in `worker/` and re-publish the previous `gh-pages` commit.
 
-Owner to check after release: open Admin → Customers once (the list is built from your existing customers and orders the first time), Admin → Staff → Performance, and the Sales section on the dashboard. Ask a worker to open Completed after their next delivery. Sign out and sign in again with Google on a phone to confirm sign-in.
+Owner to check: open Admin → Customers once (the list is built from your existing customers and orders the first time), Admin → Staff → Performance, and the Sales section on the dashboard. Ask a worker to open Completed after their next delivery. Sign out and sign in again with Google on a phone to confirm sign-in.
 
 ## Update: Redesign batch 2 — live order bar, tracking and notifications (deployed 2026-12-09)
 
