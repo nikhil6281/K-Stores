@@ -65,7 +65,7 @@ export function filterAction(act, rerender) {
 /* ---------------- Categories ---------------- */
 const childrenOf = (id) => Object.values(S.categories).filter(c => c.parentId === id && S.list.some(p => p.categoryId === c.id)).sort((a, b) => a.order - b.order);
 function catThumb(c) {
-  if (c.image) return `<img src="${esc(c.image)}" alt="" loading="lazy" decoding="async">`;
+  if (c.image) return `<img src="${esc(c.image)}" alt="" data-ph="${esc(c.icon || '🛒')}" data-ph-cls="ce" loading="lazy" decoding="async">`;
   return `<span aria-hidden="true">${esc(c.icon)}</span>`;
 }
 export function catsView() {

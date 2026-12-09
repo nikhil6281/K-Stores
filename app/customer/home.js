@@ -22,7 +22,7 @@ function bannerHtml(b, i) {
   const sub = (S.lang === 'te' && b.subtitleTe) || b.subtitle;
   const cta = b.linkType === 'coupon' ? `${icon('coupon', { size: 15 })}${esc(b.linkValue)}` : b.linkType ? `${esc(t('shopNow'))}${icon('right', { size: 15, stroke: 2.4 })}` : '';
   return `<button class="bn bn-${esc(b.theme || 'green')}" data-act="banner" data-type="${esc(b.linkType || '')}" data-value="${esc(b.linkValue || '')}" aria-label="${esc(title)}" ${i ? 'tabindex="-1"' : ''}><span class="bn-in">
-    ${b.image ? `<img class="bn-img" src="${esc(b.image)}" alt="" ${i ? 'loading="lazy"' : 'fetchpriority="high"'} decoding="async">` : `<svg class="bn-art" viewBox="0 0 160 120" aria-hidden="true"><circle cx="118" cy="62" r="54" fill="currentColor" opacity=".12"/><path d="M96 84c-10-24 4-50 34-58-4 30-14 50-34 58z" fill="currentColor" opacity=".35"/><path d="M80 96c18-6 34-22 40-46" stroke="currentColor" stroke-width="3" fill="none" opacity=".45" stroke-linecap="round"/><circle cx="140" cy="22" r="6" fill="currentColor" opacity=".3"/></svg>`}
+    ${b.image ? `<img class="bn-img" src="${esc(b.image)}" alt="" data-ph="" ${i ? 'loading="lazy"' : 'fetchpriority="high"'} decoding="async">` : `<svg class="bn-art" viewBox="0 0 160 120" aria-hidden="true"><circle cx="118" cy="62" r="54" fill="currentColor" opacity=".12"/><path d="M96 84c-10-24 4-50 34-58-4 30-14 50-34 58z" fill="currentColor" opacity=".35"/><path d="M80 96c18-6 34-22 40-46" stroke="currentColor" stroke-width="3" fill="none" opacity=".45" stroke-linecap="round"/><circle cx="140" cy="22" r="6" fill="currentColor" opacity=".3"/></svg>`}
     <span class="bn-txt"><span class="bn-t">${esc(title)}</span>${sub ? `<span class="bn-s">${esc(sub)}</span>` : ''}${cta ? `<span class="bn-cta">${cta}</span>` : ''}</span></span></button>`;
 }
 function bannersHtml() {
@@ -32,10 +32,11 @@ function bannersHtml() {
 
 /** Picture for a category tile: its own image, else a product photo from it, else its icon. */
 function catVisual(c) {
-  if (c.image) return `<img src="${esc(c.image)}" alt="" loading="lazy" decoding="async">`;
+  const fb = `data-ph="${esc(c.icon || '🛒')}" data-ph-cls="ce"`; // shown if the photos fail to load
+  if (c.image) return `<img src="${esc(c.image)}" alt="" ${fb} loading="lazy" decoding="async">`;
   const ids = new Set([c.id, ...Object.values(S.categories).filter(x => x.parentId === c.id).map(x => x.id)]);
   const withImg = S.list.filter(p => ids.has(p.categoryId) && productImageSrc(p)).slice(0, 2);
-  if (withImg.length) return withImg.map((p, i) => `<img class="ci ci-${i}" src="${esc(productImageSrc(p))}" alt="" loading="lazy" decoding="async">`).join('');
+  if (withImg.length) return withImg.map((p, i) => `<img class="ci ci-${i}" src="${esc(productImageSrc(p))}" alt="" ${fb} loading="lazy" decoding="async">`).join('');
   return `<span class="ce" aria-hidden="true">${esc(c.icon)}</span>`;
 }
 export function catGrid(cats = S.cats) {

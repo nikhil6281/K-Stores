@@ -24,21 +24,28 @@ await c.waitForSelector('.pcard', { timeout: 30000 });
 const count = (await c.$$('.pcard')).length;
 await shot(c, 'live-home');
 await c.fill('#searchInput', 'palu');
-await c.waitForTimeout(500);
+await c.waitForTimeout(1500); // typing is debounced and the search screen slides in
+if (!(await c.$$('.pcard')).length) problems.push('search: "palu" (milk) found nothing');
 const found = (await c.$$('.pcard')).length;
 await c.fill('#searchInput', '');
 await c.waitForTimeout(300);
-for (const b of (await c.$$('.pcard .add-btn:not([disabled])')).slice(0, 2)) await b.click();
+await c.click('#searchBack'); // search stays open on an empty box; Back returns to the home page
+await c.waitForSelector('.home', { timeout: 10000 });
+// Single-size products add straight away ("inc"); multi-size ones open a size picker, so skip those.
+for (const b of (await c.$$('.pcard .add-btn[data-act="inc"]:not([disabled])')).slice(0, 2)) { await b.click(); await c.waitForTimeout(150); }
 await c.click('#cartBar');
+await c.waitForSelector('#cartBody', { timeout: 10000 });
+await c.waitForTimeout(800);
 const cartText = await c.textContent('#cartBody');
-if (!/Pay on Delivery/.test(cartText)) problems.push('cart: "Pay on Delivery" not shown');
+if (!/Cash on delivery[\s\S]*UPI on delivery/.test(cartText)) problems.push('cart: cash / UPI on delivery options not shown');
+if (!/Bill details[\s\S]*Grand total/.test(cartText)) problems.push('cart: bill details not shown');
 if (/Razorpay|Pay online/i.test(cartText)) problems.push('cart: online payment text still shown');
 await shot(c, 'live-cart');
 await c.click('#placeBtn');
-await c.waitForSelector('#lgPhone', { timeout: 10000 });
+await c.waitForSelector('.auth .btn-google', { timeout: 10000 });
 console.log(`store: ${count} products shown, search "palu" (milk) -> ${found}, checkout asks for sign-in`);
 
-for (const [path, sel] of [['/worker.html', 'input:visible'], ['/admin.html', 'input:visible'], ['/worker', 'body'], ['/admin', 'body']]) {
+for (const [path, sel] of [['/worker.html', '.btn-google:visible'], ['/admin.html', '.btn-google:visible'], ['/worker', 'body'], ['/admin', 'body']]) {
   const p = await open(path, path.startsWith('/admin') ? 1280 : 400);
   await p.waitForSelector(sel, { timeout: 20000 });
   await p.waitForTimeout(1500);

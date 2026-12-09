@@ -18,10 +18,27 @@ function imgCachePut(id, v, d) {
     try { Object.keys(localStorage).filter(k => k.startsWith('ss_img_')).slice(0, 15).forEach(k => localStorage.removeItem(k)); localStorage.setItem('ss_img_' + id, JSON.stringify({ v, d })); } catch { /* full */ }
   }
 }
-const ph = (p) => `<span class="ph" aria-hidden="true">${esc(S.categories[p.categoryId]?.icon || '🛒')}</span>`;
+const phIcon = (p) => S.categories[p.categoryId]?.icon || '🛒';
+const ph = (p) => `<span class="ph" aria-hidden="true">${esc(phIcon(p))}</span>`;
+
+/*
+ * A picture that fails to load (a dead or blocked link, a slow network) is hidden and, once none
+ * is left in its box, replaced by the icon in its data-ph attribute, never shown as a broken image.
+ * Images opt in with data-ph (empty = just hide); data-ph-cls sets the placeholder's class.
+ */
+document.addEventListener('error', (e) => {
+  const img = e.target;
+  if (!(img instanceof HTMLImageElement) || !('ph' in img.dataset) || img.dataset.failed) return;
+  img.dataset.failed = '1';
+  img.hidden = true;
+  const box = img.parentElement;
+  if (!img.dataset.ph || !box || box.querySelector('img:not([hidden]), .ph, .ce')) return;
+  box.insertAdjacentHTML('beforeend', `<span class="${esc(img.dataset.phCls || 'ph')}" aria-hidden="true">${esc(img.dataset.ph)}</span>`);
+}, true);
+
 export function productVisual(p, { eager = false } = {}) {
   const alt = esc(pName(p));
-  if (p.image) return `<img src="${esc(p.image)}" alt="${alt}" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async" width="160" height="160">`;
+  if (p.image) return `<img src="${esc(p.image)}" alt="${alt}" data-ph="${esc(phIcon(p))}" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async" width="160" height="160">`;
   if (p.hasImage) {
     const c = imgCacheGet(p.id, p.imageVersion);
     if (c) return `<img src="${esc(c)}" alt="${alt}" decoding="async" width="160" height="160">`;
