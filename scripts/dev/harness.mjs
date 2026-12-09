@@ -16,8 +16,6 @@ export function adminDb() {
   return createRtdb({ baseUrl: `http://${DB_HOST}`, getAuthHeader: async () => 'Bearer owner', extraQuery: `ns=${NS}` });
 }
 
-/** Outbox of staff email sign-in codes the API would have sent (visible only to tests / local dev). */
-
 export function buildDevDeps({ env = {}, now } = {}) {
   return {
     env: { FIREBASE_PROJECT_ID: PROJECT, OTP_SEAL_KEY: 'dev-seal-key', ALLOW_DEV_ORIGINS: 'true', ...env },

@@ -6,6 +6,8 @@ import { auth, db, signOut, ref, onValue, query, orderByChild, equalTo, limitToL
 import { api, $, $$, esc, rupees, h, toast, sheet, confirmDialog, busy, watchNetwork, istToday, fmtTime, fmtDateTime, timeAgo, itemsOf, STATUS_LABEL } from '../shared/core.js';
 import { staffSession } from '../shared/staff-login.js';
 import { haptic, btnSuccess, installTactile } from '../shared/tactile.js';
+import { initTheme, themeButton } from '../shared/ui.js';
+initTheme();
 
 const L = {
   en: {
@@ -87,7 +89,7 @@ async function start() {
 }
 
 function mountShell() {
-  document.body.innerHTML = `<header class="w-head"><div class="who"><b id="wName"></b><span id="wRole"></span></div><button class="shift-btn off" id="shiftBtn"></button><button class="lang-btn" id="wLang"></button><button class="lang-btn" id="wMenu" aria-label="Menu">⋮</button></header>
+  document.body.innerHTML = `<header class="w-head"><div class="who"><b id="wName"></b><span id="wRole"></span></div><button class="shift-btn off" id="shiftBtn"></button><button class="lang-btn" id="wLang"></button>${themeButton()}<button class="lang-btn" id="wMenu" aria-label="Menu">⋮</button></header>
     <main class="w-main" id="wView"></main>
     <nav class="wnav"><button data-tab="pool" data-haptic="light"><span class="i">🆕</span><span class="l"></span><span class="cnt" hidden></span></button><button data-tab="mine" data-haptic="light"><span class="i">📦</span><span class="l"></span><span class="cnt" hidden></span></button><button data-tab="today" data-haptic="light"><span class="i">💰</span><span class="l"></span></button><button data-tab="msgs" data-haptic="light"><span class="i">💬</span><span class="l"></span><span class="cnt" hidden></span></button></nav>`;
   watchNetwork({ offline: W.lang === 'te' ? 'ఆఫ్‌లైన్. ఇంటర్నెట్ వచ్చే వరకు చర్యలు పని చేయవు.' : 'You are offline. Actions will not work until you are back online.' });

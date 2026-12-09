@@ -64,14 +64,18 @@ test('customer browses, searches in Telugu transliteration, logs in and places a
   await cust.waitForTimeout(400);
   assert.match((await cust.$$eval('.pcard .nm', (e) => e.map((x) => x.textContent))).join(','), /Tomato/);
   await cust.fill('#searchInput', '');
-  await cust.waitForTimeout(300);
+  await cust.waitForSelector('.search-home'); // empty search box: recent and trending searches
+  await cust.click('#searchBack');
+  await cust.waitForSelector('.home');
   // Floating pill nav: 5 icon tabs, detached from the bottom edge, never covering the cart bar.
   assert.equal(await cust.$$eval('.bnav .nav-tab', (e) => e.length), 5);
   const nav = await cust.$eval('.bnav', (e) => { const r = e.getBoundingClientRect(); return { bottom: innerHeight - r.bottom, left: r.left, right: innerWidth - r.right }; });
   assert.ok(nav.bottom >= 8 && nav.left >= 12 && nav.right >= 12, 'nav floats with margins ' + JSON.stringify(nav));
   assert.equal(await cust.isHidden('#cartBadge'), true, 'no badge for an empty cart');
   await shot(cust, 'customer-home-nav');
-  for (const b of (await cust.$$('.pcard .add-btn:not([disabled])')).slice(0, 3)) await b.click();
+  // ADD turns into a stepper in place (products with several sizes open the size picker instead).
+  for (let i = 0; i < 3; i++) { await cust.click('.pcard .add-btn[data-act="inc"]'); await cust.waitForTimeout(150); }
+  assert.ok(await cust.$('.pcard .stepper'), 'ADD became a quantity stepper');
   assert.equal((await cust.textContent('#cartBadge')).trim(), '3');
   const [navBox, barBox] = await Promise.all([cust.$eval('.bnav', (e) => e.getBoundingClientRect().toJSON()), cust.$eval('#cartBar', (e) => e.getBoundingClientRect().toJSON())]);
   assert.ok(barBox.bottom <= navBox.top, 'cart bar sits above the nav');
@@ -84,7 +88,9 @@ test('customer browses, searches in Telugu transliteration, logs in and places a
   assert.equal(await cust.$eval('.bnav-ind', (e) => e.style.getPropertyValue('--i')), '1');
   await cust.click('.bnav [data-view="home"]');
   await cust.click('.bnav [data-view="cart"]');
-  assert.match(await cust.textContent('#cartBody'), /Pay on Delivery/);
+  assert.match(await cust.textContent('#cartBody'), /Cash on delivery[\s\S]*UPI on delivery/);
+  assert.match(await cust.textContent('#cartBody'), /Bill details[\s\S]*Grand total/);
+  await cust.waitForSelector('.bnav', { state: 'hidden', timeout: 2000 }); // the bottom nav hides while the cart is open
   assert.doesNotMatch(await cust.textContent('#cartBody'), /Razorpay|Pay online|card/i);
   await cust.click('#placeBtn');
   // Sign-in sheet: one "Continue with Google" button. No password, email code or PIN anywhere.

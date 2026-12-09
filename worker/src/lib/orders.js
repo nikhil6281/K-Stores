@@ -2,7 +2,7 @@
 import { fail, money, newId } from './util.js';
 
 export const ACTIVE_STATUSES = ['placed', 'accepted', 'packing', 'packed', 'out_for_delivery'];
-export const CUSTOMER_CANCELLABLE = ['pending_confirmation', 'placed', 'accepted', 'packing'];
+export const CUSTOMER_CANCELLABLE = ['pending_confirmation', 'placed', 'accepted']; // not once packing has started
 export const FINAL_STATUSES = ['delivered', 'cancelled', 'expired'];
 
 /** Allowed forward transitions (server-enforced). */
@@ -24,14 +24,21 @@ export function itemsOf(order) {
   return Array.isArray(order.items) ? order.items : Object.values(order.items || {});
 }
 
-/** Amount the customer owes at the door: available items + the delivery fee charged at order time. */
+/** Amount the customer owes at the door: available items, minus the coupon, plus delivery, handling fee and tip. */
 export function amountDue(order) {
   if (order.paymentMethod && order.paymentMethod !== 'cod') return 0; // legacy prepaid orders
   const unavailable = order.unavailableItems || {};
   let sub = 0;
   itemsOf(order).forEach((it, i) => { if (!unavailable[i]) sub += Number(it.price) * Number(it.quantity); });
   if (sub <= 0) return 0;
-  return money(sub + Number(order.deliveryFee || 0));
+  // A percent coupon follows what is actually delivered; a flat coupon keeps its amount (never more than the items).
+  let discount = Number(order.discount || 0);
+  if (order.couponType === 'percent' && Number(order.couponPercent) > 0) {
+    discount = money(sub * Number(order.couponPercent) / 100);
+    if (Number(order.couponMaxDiscount) > 0) discount = Math.min(discount, Number(order.couponMaxDiscount));
+  }
+  discount = Math.min(discount, sub);
+  return money(sub - discount + Number(order.deliveryFee || 0) + Number(order.handlingFee || 0) + Number(order.tip || 0));
 }
 
 export function poolEntry(order, key) {
@@ -84,7 +91,8 @@ export function canTransition(from, to) {
 export async function restoreStock(ctx, order) {
   for (const it of itemsOf(order)) {
     if (!it.stockTracked) continue;
-    await ctx.db.transaction(`products/${it.id}/stockQty`, (q) => (typeof q === 'number' ? q + Number(it.quantity) : undefined)).catch(() => {});
-    await ctx.db.put(`products/${it.id}/inStock`, true).catch(() => {});
+    const path = it.stockPath || 'stockQty';
+    await ctx.db.transaction(`products/${it.id}/${path}`, (q) => (typeof q === 'number' ? q + Number(it.quantity) : undefined)).catch(() => {});
+    if (path === 'stockQty') await ctx.db.put(`products/${it.id}/inStock`, true).catch(() => {});
   }
 }

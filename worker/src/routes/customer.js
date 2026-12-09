@@ -1,6 +1,7 @@
 // Customer-facing endpoints: catalog, COD order placement, cancellation, delivery code, account and profile.
 import { json } from '../app.js';
-import { fail, cleanText, phone10, money, newId, humanOrderId, isSafeKey, requireKey, randomHex, openString } from '../lib/util.js';
+import { fail, cleanText, phone10, money, newId, humanOrderId, isSafeKey, requireKey, randomHex, openString, istDateKey } from '../lib/util.js';
+import { variantsOf, dealFor, resolveLine, applyCoupon, normCode, bill, cleanTip } from '../lib/pricing.js';
 import { orderUpdate, loadOrder, restoreStock, CUSTOMER_CANCELLABLE, FINAL_STATUSES, poolEntry } from '../lib/orders.js';
 import { rateLimit } from '../lib/ratelimit.js';
 
@@ -21,30 +22,74 @@ export function publicSettings(s = {}) {
     acceptingOrders: s.acceptingOrders !== false,
     servicePins: Array.isArray(s.servicePins) && s.servicePins.length ? s.servicePins : DEFAULT_PINS,
     announcement: typeof s.announcement === 'string' ? s.announcement.slice(0, 200) : '',
-    announcementTe: typeof s.announcementTe === 'string' ? s.announcementTe.slice(0, 200) : ''
+    announcementTe: typeof s.announcementTe === 'string' ? s.announcementTe.slice(0, 200) : '',
+    etaMinutes: Math.min(240, Math.max(5, Number(s.etaMinutes || 30))),
+    handlingFee: Math.min(50, Math.max(0, Number(s.handlingFee || 0))),
+    tipEnabled: s.tipEnabled !== false,
+    tipOptions: (Array.isArray(s.tipOptions) && s.tipOptions.length ? s.tipOptions : [10, 20, 30]).map(Number).filter(n => n > 0 && n <= 500).slice(0, 4),
+    trendingSearches: (Array.isArray(s.trendingSearches) ? s.trendingSearches : []).map(x => String(x).slice(0, 30)).filter(Boolean).slice(0, 8),
+    lowStockThreshold: Math.min(50, Math.max(1, Number(s.lowStockThreshold || 5)))
   };
+}
+
+const LOW_LEFT = 5; // "Only N left" is shown at or below this many
+
+/** Public shape of one product, with sizes, a live deal and a low-stock hint. */
+export function publicProduct(id, p, deals, nowMs) {
+  const vs = variantsOf(p).map(v => {
+    const d = dealFor(deals, id, v.id, nowMs);
+    return { id: v.id, label: v.label, price: d && d.price < v.price ? d.price : v.price, mrp: v.mrp,
+      inStock: !(typeof v.stockQty === 'number' && v.stockQty <= 0), ...(typeof v.stockQty === 'number' && v.stockQty > 0 && v.stockQty <= LOW_LEFT ? { left: v.stockQty } : {}),
+      ...(d && d.price < v.price ? { dealEndsAt: d.endsAt } : {}) };
+  });
+  const d = vs.length ? null : dealFor(deals, id, '', nowMs);
+  const basePrice = Number(p.price) || 0;
+  const out = {
+    id, name: p.name || '', nameTe: p.nameTe || '', keywords: p.keywords || '', description: typeof p.description === 'string' ? p.description.slice(0, 400) : '',
+    price: d && d.price < basePrice ? d.price : basePrice,
+    mrp: Number(p.mrp) || basePrice, unit: p.unit || '', categoryId: p.categoryId || p.category || '',
+    inStock: p.inStock !== false && !(typeof p.stockQty === 'number' && p.stockQty <= 0) && (vs.length ? vs.some(v => v.inStock) : true),
+    image: p.image || '', hasImage: p.hasImage === true, imageVersion: p.imageVersion || 1,
+    bestseller: p.bestseller === true, sortOrder: Number(p.sortOrder || 0),
+    tags: Array.isArray(p.tags) ? p.tags.filter(x => typeof x === 'string').slice(0, 6) : []
+  };
+  if (typeof p.stockQty === 'number' && p.stockQty > 0 && p.stockQty <= LOW_LEFT) out.left = p.stockQty;
+  if (d && d.price < basePrice) out.dealEndsAt = d.endsAt;
+  if (vs.length) out.variants = vs;
+  return out;
+}
+
+function liveBanners(banners, nowMs) {
+  return Object.entries(banners || {}).filter(([, b]) => b && b.active !== false && !(b.startsAt && b.startsAt > nowMs) && !(b.endsAt && b.endsAt <= nowMs))
+    .map(([id, b]) => ({ id, title: cleanText(b.title, 60), titleTe: cleanText(b.titleTe, 60), subtitle: cleanText(b.subtitle, 90), subtitleTe: cleanText(b.subtitleTe, 90),
+      image: typeof b.image === 'string' && /^https:\/\//.test(b.image) ? b.image : '', theme: ['green', 'saffron', 'leaf', 'night'].includes(b.theme) ? b.theme : 'green',
+      linkType: ['category', 'product', 'search', 'coupon'].includes(b.linkType) ? b.linkType : '', linkValue: cleanText(b.linkValue, 60), order: Number(b.order || 0) }))
+    .sort((a, b) => a.order - b.order).slice(0, 8);
 }
 
 export function customerRoutes(api) {
   api.get('/api/catalog', async (ctx) => {
-    const [products, categories, settings] = await Promise.all([ctx.db.get('products'), ctx.db.get('categories'), ctx.db.get('settings')]);
+    const [products, categories, settings, deals, banners] = await Promise.all([ctx.db.get('products'), ctx.db.get('categories'), ctx.db.get('settings'), ctx.db.get('deals'), ctx.db.get('banners')]);
     const out = {};
     for (const [id, p] of Object.entries(products || {})) {
       if (!p || typeof p !== 'object' || p.archived === true) continue;
-      out[id] = {
-        id, name: p.name || '', nameTe: p.nameTe || '', keywords: p.keywords || '', price: Number(p.price) || 0,
-        mrp: Number(p.mrp) || Number(p.price) || 0, unit: p.unit || '', categoryId: p.categoryId || p.category || '',
-        inStock: p.inStock !== false && !(typeof p.stockQty === 'number' && p.stockQty <= 0),
-        image: p.image || '', hasImage: p.hasImage === true, imageVersion: p.imageVersion || 1,
-        bestseller: p.bestseller === true, sortOrder: Number(p.sortOrder || 0)
-      };
+      out[id] = publicProduct(id, p, deals, ctx.nowMs);
     }
-    return new Response(JSON.stringify({ version: ctx.nowMs, products: out, categories: categories || {}, settings: publicSettings(settings || {}) }), {
+    const cats = {};
+    for (const [id, c] of Object.entries(categories || {})) {
+      if (!c || typeof c !== 'object') continue;
+      cats[id] = { name: c.name || id, nameTe: c.nameTe || '', icon: c.icon || '', order: Number(c.order || 99), active: c.active !== false,
+        image: typeof c.image === 'string' && /^https:\/\//.test(c.image) ? c.image : '', parentId: isSafeKey(c.parentId) ? c.parentId : '' };
+    }
+    return new Response(JSON.stringify({ version: ctx.nowMs, products: out, categories: cats, settings: publicSettings(settings || {}), banners: liveBanners(banners, ctx.nowMs) }), {
       headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=30, s-maxage=60, stale-while-revalidate=300' }
     });
   }, { skipAppCheck: true });
 
   api.post('/api/create-order', createOrder);
+  api.post('/api/cart/quote', quote);
+  api.get('/api/coupons', listCoupons);
+  api.post('/api/notify-me', notifyMe);
   api.post('/api/order/cancel-unconfirmed', cancelUnconfirmed);
   api.post('/api/cancel-order', cancelOrder);
   api.post('/api/order/delivery-code', viewDeliveryCode);
@@ -91,17 +136,12 @@ async function createOrder(ctx) {
   // ---- Validate input ----
   if (!Array.isArray(b.items) || b.items.length === 0) fail(400, 'INVALID_ITEMS', 'Your cart is empty.');
   if (b.items.length > 80) fail(400, 'INVALID_ITEMS', 'Too many different items in one order.');
-  const wanted = new Map();
-  for (const it of b.items) {
-    const id = it && it.id;
-    const q = Number(it && it.quantity);
-    if (!isSafeKey(id) || !Number.isInteger(q) || q < 1 || q > 50) fail(400, 'INVALID_ITEMS', 'Invalid item or quantity in cart.');
-    wanted.set(id, Math.min(50, (wanted.get(id) || 0) + q));
-  }
+  const wanted = parseItems(b.items);
   const c = b.customer || {};
   const customer = {
     name: cleanText(c.name, 60), phone: phone10(c.phone), address: cleanText(c.address, 300),
-    landmark: cleanText(c.landmark, 60), notes: cleanText(c.notes, 200), scheduledSlot: cleanText(c.scheduledSlot, 40) || null
+    landmark: cleanText(c.landmark, 60), notes: cleanText(c.notes, 200), scheduledSlot: cleanText(c.scheduledSlot, 40) || null,
+    tag: ['home', 'work', 'other'].includes(c.tag) ? c.tag : 'home'
   };
   if (customer.name.length < 2) fail(400, 'INVALID_CUSTOMER', 'Please enter your name.');
   if (!customer.phone) fail(400, 'INVALID_PHONE', 'Please enter a valid 10-digit mobile number.');
@@ -113,7 +153,7 @@ async function createOrder(ctx) {
     }
   }
 
-  const [products, settingsRaw] = await Promise.all([ctx.db.get('products'), ctx.db.get('settings')]);
+  const [products, settingsRaw, deals] = await Promise.all([ctx.db.get('products'), ctx.db.get('settings'), ctx.db.get('deals')]);
   const settings = settingsRaw || {};
   const ps = publicSettings(settings);
   if (!ps.acceptingOrders) fail(409, 'STORE_CLOSED', 'The store is not accepting orders right now. Please try again later.');
@@ -129,28 +169,24 @@ async function createOrder(ctx) {
   }
 
   // ---- Server-side pricing ----
-  let subtotal = 0, mrpTotal = 0;
-  const items = [];
-  const unavailable = [];
-  for (const [id, quantity] of wanted) {
-    const p = products && products[id];
-    if (!p || p.archived === true || p.inStock === false || (typeof p.stockQty === 'number' && p.stockQty < quantity)) {
-      unavailable.push({ id, name: p ? p.name : 'Item', available: p && typeof p.stockQty === 'number' ? Math.max(0, p.stockQty) : 0 });
-      continue;
-    }
-    const price = money(p.price);
-    if (!(price > 0)) { unavailable.push({ id, name: p.name, available: 0 }); continue; }
-    subtotal += price * quantity;
-    mrpTotal += money(p.mrp || p.price) * quantity;
-    items.push({ id, name: cleanText(p.name, 120), nameTe: cleanText(p.nameTe, 120), price, mrp: money(p.mrp || p.price), quantity, unit: cleanText(p.unit, 30), ...(typeof p.stockQty === 'number' ? { stockTracked: true } : {}) });
-  }
+  const { items, unavailable } = priceItems(products, wanted, deals, ctx.nowMs);
   if (unavailable.length) fail(409, 'OUT_OF_STOCK', `${unavailable.map(x => x.name).join(', ')} ${unavailable.length > 1 ? 'are' : 'is'} no longer available in the requested quantity.`, { unavailable });
-  subtotal = money(subtotal);
+  const tip = cleanTip(b.tip, ps);
+  const code = b.couponCode ? normCode(b.couponCode) : '';
+  if (b.couponCode && !code) fail(400, 'COUPON_INVALID', 'This coupon code is not valid.');
+  const pre = bill({ lines: items, settings: ps, tip });
+  let coupon = null, couponRec = null;
+  if (code) {
+    [couponRec] = await Promise.all([ctx.db.get(`coupons/${code}`)]);
+    const used = await ctx.db.get(`couponRedemptions/${code}/${u.uid}/count`);
+    coupon = applyCoupon(couponRec, code, { subtotal: pre.subtotal, nowMs: ctx.nowMs, usedByUser: Number(used || 0) });
+  }
+  const amounts = bill({ lines: items, settings: ps, coupon, tip });
+  const subtotal = amounts.subtotal;
   if (subtotal < ps.minOrderValue) fail(400, 'MIN_ORDER_NOT_MET', `Minimum order value is ₹${ps.minOrderValue}. Add ₹${money(ps.minOrderValue - subtotal)} more.`);
-  const deliveryFee = subtotal >= ps.freeDeliveryThreshold ? 0 : money(ps.deliveryFee);
-  const total = money(subtotal + deliveryFee);
+  const total = amounts.total;
   if (b.expectedTotal !== undefined && money(b.expectedTotal) !== total) {
-    fail(409, 'PRICE_CHANGED', `Prices were updated. Your new total is ₹${total}. Please review and confirm again.`, { subtotal, deliveryFee, total, items });
+    fail(409, 'PRICE_CHANGED', `Prices were updated. Your new total is ₹${total}. Please review and confirm again.`, { ...amounts, items });
   }
 
   // ---- Idempotency (one order per checkout session) ----
@@ -172,13 +208,14 @@ async function createOrder(ctx) {
   const reserved = [];
   try {
     for (const it of items.filter(i => i.stockTracked)) {
-      const r = await ctx.db.transaction(`products/${it.id}/stockQty`, (q) => (typeof q === 'number' && q >= it.quantity ? q - it.quantity : undefined));
-      if (!r.committed) fail(409, 'OUT_OF_STOCK', `${it.name} just went out of stock.`, { unavailable: [{ id: it.id, name: it.name, available: Math.max(0, Number(r.value) || 0) }] });
+      const r = await ctx.db.transaction(`products/${it.id}/${it.stockPath}`, (q) => (typeof q === 'number' && q >= it.quantity ? q - it.quantity : undefined));
+      if (!r.committed) fail(409, 'OUT_OF_STOCK', `${it.name} just went out of stock.`, { unavailable: [{ id: it.id, variantId: it.variantId || '', name: it.name, available: Math.max(0, Number(r.value) || 0) }] });
       reserved.push(it);
-      if (r.value === 0) await ctx.db.put(`products/${it.id}/inStock`, false);
+      if (r.value === 0 && it.stockPath === 'stockQty') await ctx.db.put(`products/${it.id}/inStock`, false);
     }
+    if (coupon) await redeemCoupon(ctx, coupon.code, u.uid, couponRec);
   } catch (e) {
-    for (const it of reserved) await ctx.db.transaction(`products/${it.id}/stockQty`, (q) => (typeof q === 'number' ? q + it.quantity : undefined)).catch(() => {});
+    for (const it of reserved) await ctx.db.transaction(`products/${it.id}/${it.stockPath}`, (q) => (typeof q === 'number' ? q + it.quantity : undefined)).catch(() => {});
     await ctx.db.remove(reqPath).catch(() => {});
     throw e;
   }
@@ -186,9 +223,13 @@ async function createOrder(ctx) {
   const pushKey = `ord_${ctx.nowMs}_${randomHex(3)}`;
   const nowIso = new Date(ctx.nowMs).toISOString();
   const order = {
-    id: humanOrderId(ctx.nowMs), uid: u.uid, userEmail: u.email || '', customer, items,
-    subtotal, mrpTotal: money(mrpTotal), savings: money(mrpTotal - subtotal), deliveryFee, total, amountDue: total,
+    id: await nextOrderId(ctx), uid: u.uid, userEmail: u.email || '', customer, items,
+    subtotal, mrpTotal: amounts.mrpTotal, savings: amounts.savings, deliveryFee: amounts.deliveryFee, total, amountDue: total,
+    ...(amounts.handlingFee ? { handlingFee: amounts.handlingFee } : {}),
+    ...(amounts.tip ? { tip: amounts.tip } : {}),
+    ...(coupon ? { couponCode: coupon.code, couponType: coupon.type, discount: amounts.discount, ...(coupon.percent ? { couponPercent: coupon.percent, couponMaxDiscount: coupon.maxDiscount } : {}), ...(coupon.freeDelivery ? { couponFreeDelivery: true } : {}) } : {}),
     paymentMethod: 'cod', paymentStatus: 'cod_pending', paymentOptions: ['cash', 'upi'],
+    ...(['cash', 'upi'].includes(b.payPref) ? { payPref: b.payPref } : {}),
     status: 'placed', requestId, source: cleanText(b.source, 10) || 'web',
     createdAt: nowIso, createdAtMs: ctx.nowMs, updatedAt: nowIso, timeline: { created: ctx.nowMs }
   };
@@ -199,9 +240,142 @@ async function createOrder(ctx) {
     [`orderPool/${pushKey}`]: poolEntry(order, pushKey)
   };
 
+  if (coupon) paths[`couponRedemptions/${coupon.code}/${u.uid}/orders/${pushKey}`] = ctx.nowMs;
   await ctx.db.update(paths);
   await ctx.notifyCustomer(order, 'placed');
-  return json({ success: true, orderId: order.id, pushKey, total, subtotal, deliveryFee, status: order.status, pendingConfirmation: false });
+  return json({ success: true, orderId: order.id, pushKey, total, subtotal, deliveryFee: amounts.deliveryFee, status: order.status, pendingConfirmation: false });
+}
+
+/** Parses [{id, variantId?, quantity}] into a Map of "id~variantId" -> quantity. */
+function parseItems(list) {
+  if (!Array.isArray(list) || list.length === 0) fail(400, 'INVALID_ITEMS', 'Your cart is empty.');
+  if (list.length > 80) fail(400, 'INVALID_ITEMS', 'Too many different items in one order.');
+  const wanted = new Map();
+  for (const it of list) {
+    const id = it && it.id;
+    const vid = it && it.variantId ? it.variantId : '';
+    const q = Number(it && it.quantity);
+    if (!isSafeKey(id) || (vid && !isSafeKey(vid)) || !Number.isInteger(q) || q < 1 || q > 50) fail(400, 'INVALID_ITEMS', 'Invalid item or quantity in cart.');
+    const k = vid ? `${id}~${vid}` : id;
+    wanted.set(k, Math.min(50, (wanted.get(k) || 0) + q));
+  }
+  return wanted;
+}
+
+/** Prices every wanted line on the server. Lines that cannot be sold go to `unavailable`. */
+function priceItems(products, wanted, deals, nowMs) {
+  const items = [], unavailable = [];
+  for (const [k, quantity] of wanted) {
+    const [id, vid = ''] = k.split('~');
+    const p = products && products[id];
+    const r = p ? resolveLine(p, id, vid, deals, nowMs) : null;
+    if (!r || (typeof r.stockQty === 'number' && r.stockQty < quantity)) {
+      unavailable.push({ id, variantId: vid, name: p ? cleanText(p.name, 120) : 'Item', available: r && typeof r.stockQty === 'number' ? Math.max(0, r.stockQty) : 0 });
+      continue;
+    }
+    items.push({
+      id, name: cleanText(p.name, 120), nameTe: cleanText(p.nameTe, 120), price: r.price, mrp: r.mrp, quantity, unit: r.unit,
+      ...(vid ? { variantId: vid, variantLabel: r.label } : {}),
+      ...(r.stockPath ? { stockTracked: true, stockPath: r.stockPath } : {}),
+      ...(r.dealEndsAt ? { deal: true } : {})
+    });
+  }
+  return { items, unavailable };
+}
+
+/** Readable order number: SS-YYYYMMDD-0001, counted per IST day. */
+async function nextOrderId(ctx) {
+  const day = istDateKey(ctx.nowMs).replace(/-/g, '');
+  try {
+    const r = await ctx.db.transaction(`counters/orders/${day}`, (n) => (Number(n) || 0) + 1);
+    if (r.committed) return `SS-${day}-${String(r.value).padStart(4, '0')}`;
+  } catch (e) { console.warn('[order-id]', e.message); }
+  return `SS-${day}-${humanOrderId(ctx.nowMs).slice(-4)}R`;
+}
+
+/** Counts one use of a coupon for this customer (and in total), atomically. */
+async function redeemCoupon(ctx, code, uid, couponRec) {
+  const perUser = Math.max(1, Number(couponRec.perUserLimit || 1));
+  const r = await ctx.db.transaction(`couponRedemptions/${code}/${uid}/count`, (n) => ((Number(n) || 0) < perUser ? (Number(n) || 0) + 1 : undefined));
+  if (!r.committed) fail(400, 'COUPON_USED', 'You have already used this coupon.');
+  if (couponRec.totalLimit) {
+    const t = await ctx.db.transaction(`coupons/${code}/usedCount`, (n) => ((Number(n) || 0) < Number(couponRec.totalLimit) ? (Number(n) || 0) + 1 : undefined));
+    if (!t.committed) {
+      await ctx.db.transaction(`couponRedemptions/${code}/${uid}/count`, (n) => Math.max(0, (Number(n) || 0) - 1)).catch(() => {});
+      fail(400, 'COUPON_EXHAUSTED', 'This coupon has been fully used.');
+    }
+  } else {
+    await ctx.db.transaction(`coupons/${code}/usedCount`, (n) => (Number(n) || 0) + 1).catch(() => {});
+  }
+}
+
+/** Gives a coupon use back when its order is cancelled. */
+export async function releaseCoupon(ctx, order, key) {
+  if (!order || !order.couponCode || !order.uid) return;
+  const code = order.couponCode;
+  await ctx.db.transaction(`couponRedemptions/${code}/${order.uid}/count`, (n) => Math.max(0, (Number(n) || 0) - 1)).catch(() => {});
+  await ctx.db.transaction(`coupons/${code}/usedCount`, (n) => Math.max(0, (Number(n) || 0) - 1)).catch(() => {});
+  await ctx.db.remove(`couponRedemptions/${code}/${order.uid}/orders/${key}`).catch(() => {});
+}
+
+/** Prices a cart without placing an order: the bill, unavailable lines and the coupon result. */
+async function quote(ctx) {
+  const b = ctx.body;
+  await rateLimit(ctx, 'quote', ctx.user ? ctx.user.uid : ctx.ip, 120, 3600, 'Too many requests. Please wait a moment.');
+  const wanted = parseItems(b.items);
+  const [products, settingsRaw, deals] = await Promise.all([ctx.db.get('products'), ctx.db.get('settings'), ctx.db.get('deals')]);
+  const ps = publicSettings(settingsRaw || {});
+  const { items, unavailable } = priceItems(products, wanted, deals, ctx.nowMs);
+  const tip = cleanTip(b.tip, ps);
+  let coupon = null, couponError = null;
+  const code = b.couponCode ? normCode(b.couponCode) : '';
+  if (b.couponCode) {
+    try {
+      if (!code) fail(400, 'COUPON_INVALID', 'This coupon code is not valid.');
+      const u = ctx.requireUser();
+      const [rec, used] = await Promise.all([ctx.db.get(`coupons/${code}`), ctx.db.get(`couponRedemptions/${code}/${u.uid}/count`)]);
+      coupon = applyCoupon(rec, code, { subtotal: bill({ lines: items, settings: ps }).subtotal, nowMs: ctx.nowMs, usedByUser: Number(used || 0) });
+    } catch (e) {
+      if (!e.code) throw e;
+      couponError = { code: e.code, message: e.message };
+    }
+  }
+  const amounts = bill({ lines: items, settings: ps, coupon, tip });
+  return json({ success: true, ...amounts, items: items.map(publicLine), unavailable, coupon, couponError });
+}
+
+const publicLine = (it) => { const o = { ...it }; delete o.stockPath; delete o.stockTracked; return o; };
+
+/** Coupons the store lists in the cart. Codes marked hidden are not listed but still work. */
+async function listCoupons(ctx) {
+  const all = await ctx.db.get('coupons');
+  const out = [];
+  for (const [code, c] of Object.entries(all || {})) {
+    if (!c || c.active === false || c.hidden === true) continue;
+    if (c.expiresAt && Number(c.expiresAt) <= ctx.nowMs) continue;
+    if (c.startsAt && Number(c.startsAt) > ctx.nowMs) continue;
+    if (c.totalLimit && Number(c.usedCount || 0) >= Number(c.totalLimit)) continue;
+    out.push({ code, type: c.type, value: Number(c.value || 0), maxDiscount: Number(c.maxDiscount || 0), minOrder: Number(c.minOrder || 0),
+      expiresAt: Number(c.expiresAt || 0), description: cleanText(c.description, 120), descriptionTe: cleanText(c.descriptionTe, 120), perUserLimit: Math.max(1, Number(c.perUserLimit || 1)) });
+  }
+  if (ctx.user) {
+    const used = await Promise.all(out.map(c => ctx.db.get(`couponRedemptions/${c.code}/${ctx.user.uid}/count`).catch(() => 0)));
+    out.forEach((c, i) => { c.used = Number(used[i] || 0) >= c.perUserLimit; });
+  }
+  out.sort((a, b) => a.minOrder - b.minOrder);
+  return json({ success: true, coupons: out.slice(0, 20) });
+}
+
+/** "Notify me" for an out-of-stock product. The 5-minute job sends a notification when it is back. */
+async function notifyMe(ctx) {
+  const u = ctx.requireUser();
+  const id = requireKey(ctx.body.productId, 'product');
+  await rateLimit(ctx, 'notify-me', u.uid, 40, 3600);
+  const on = ctx.body.on !== false;
+  const p = await ctx.db.get(`products/${id}/name`);
+  if (on && !p) fail(404, 'NOT_FOUND', 'Product not found');
+  await ctx.db.update({ [`stockAlerts/${id}/${u.uid}`]: on ? ctx.nowMs : null, [`users/${u.uid}/stockAlerts/${id}`]: on ? ctx.nowMs : null });
+  return json({ success: true, on });
 }
 
 /** Older orders still waiting for a confirmation code (from before codes were removed) can be cancelled. */
@@ -229,7 +403,7 @@ async function cancelOrder(ctx) {
   if (order.status === 'cancelled') return json({ success: true, alreadyCancelled: true });
   if (FINAL_STATUSES.includes(order.status)) fail(400, 'CANNOT_CANCEL', 'This order is already completed.');
   if (!isStaffManager && !CUSTOMER_CANCELLABLE.includes(order.status)) {
-    fail(400, 'CANNOT_CANCEL', 'Your order is already packed or on the way. Please call the store to cancel.');
+    fail(400, 'CANNOT_CANCEL', 'Packing has already started, so this order can no longer be cancelled here. Please call the store.');
   }
   if (isStaffManager && reason.length < 3) fail(400, 'REASON_REQUIRED', 'Please enter a cancellation reason.');
   const legacyPaid = order.paymentStatus === 'paid';
@@ -243,6 +417,7 @@ async function cancelOrder(ctx) {
   paths[`orderConfirmationOtps/${key}`] = null;
   await ctx.db.update(paths);
   await restoreStock(ctx, order);
+  await releaseCoupon(ctx, order, key);
   if (isStaffManager) await ctx.audit('CANCEL_ORDER', { orderId: order.id, orderKey: key, details: fields.cancelReason });
   if (legacyPaid) await ctx.alert('legacy_refund', `Order #${order.id} was prepaid online (legacy). Refund it manually from the payment dashboard.`, { orderKey: key, orderId: order.id });
   await ctx.notifyCustomer(order, 'cancelled');

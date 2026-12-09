@@ -101,6 +101,17 @@
         },
         "$other": {
           ".validate": false
+        },
+        "wishlist": {
+          "$productId": {
+            ".validate": "newData.isNumber() && $productId.length <= 80"
+          }
+        },
+        "stockAlerts": {
+          ".validate": false
+        },
+        "recentSearches": {
+          ".validate": "newData.isString() && newData.val().length <= 600"
         }
       }
     },
@@ -120,6 +131,35 @@
         },
         "inStock": {
           ".validate": "newData.isBoolean()"
+        },
+        "variants": {
+          "$variantId": {
+            ".validate": "newData.hasChildren(['label', 'price']) && newData.child('label').isString() && newData.child('label').val().length <= 30 && newData.child('price').isNumber() && newData.child('price').val() > 0 && newData.child('price').val() <= 100000",
+            "mrp": {
+              ".validate": "newData.isNumber() && newData.val() >= newData.parent().child('price').val()"
+            },
+            "stockQty": {
+              ".validate": "newData.isNumber() && newData.val() >= 0"
+            },
+            "active": {
+              ".validate": "newData.isBoolean()"
+            },
+            "sortOrder": {
+              ".validate": "newData.isNumber()"
+            },
+            "$other": {
+              ".validate": false
+            },
+            "label": {
+              ".validate": "newData.isString()"
+            },
+            "price": {
+              ".validate": "newData.isNumber()"
+            }
+          }
+        },
+        "description": {
+          ".validate": "newData.isString() && newData.val().length <= 400"
         }
       }
     },
@@ -152,6 +192,28 @@
       },
       "merchantUpiId": {
         ".validate": "newData.isString() && newData.val().length <= 60"
+      },
+      "etaMinutes": {
+        ".validate": "newData.isNumber() && newData.val() >= 5 && newData.val() <= 240"
+      },
+      "handlingFee": {
+        ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 50"
+      },
+      "tipEnabled": {
+        ".validate": "newData.isBoolean()"
+      },
+      "tipOptions": {
+        "$i": {
+          ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= 500"
+        }
+      },
+      "lowStockThreshold": {
+        ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 50"
+      },
+      "trendingSearches": {
+        "$i": {
+          ".validate": "newData.isString() && newData.val().length <= 30"
+        }
       }
     },
     "orders": {
@@ -306,6 +368,78 @@
     },
     "paymentMismatches": {
       ".read": "auth != null && root.child('admins').child(auth.uid).val() === true",
+      ".write": false
+    },
+    "deals": {
+      ".read": true,
+      "$productId": {
+        ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || (root.child('staff').child(auth.uid).child('active').val() === true && (root.child('staff').child(auth.uid).child('roleKey').val() === 'admin' || root.child('staff').child(auth.uid).child('roleKey').val() === 'manager')))",
+        ".validate": "newData.hasChildren(['price', 'endsAt']) && newData.child('price').isNumber() && newData.child('price').val() > 0 && newData.child('endsAt').isNumber()",
+        "variantId": {
+          ".validate": "newData.isString() && newData.val().length <= 80"
+        },
+        "startsAt": {
+          ".validate": "newData.isNumber()"
+        },
+        "active": {
+          ".validate": "newData.isBoolean()"
+        },
+        "$other": {
+          ".validate": "newData.isString() || newData.isNumber()"
+        }
+      }
+    },
+    "banners": {
+      ".read": true,
+      "$bannerId": {
+        ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || (root.child('staff').child(auth.uid).child('active').val() === true && (root.child('staff').child(auth.uid).child('roleKey').val() === 'admin' || root.child('staff').child(auth.uid).child('roleKey').val() === 'manager')))",
+        ".validate": "newData.hasChildren(['title']) && newData.child('title').isString() && newData.child('title').val().length <= 60",
+        "image": {
+          ".validate": "newData.isString() && newData.val().length <= 500 && newData.val().beginsWith('https://')"
+        },
+        "$other": {
+          ".validate": "newData.isString() || newData.isNumber() || newData.isBoolean()"
+        }
+      }
+    },
+    "coupons": {
+      ".read": "auth != null && (root.child('admins').child(auth.uid).val() === true || (root.child('staff').child(auth.uid).child('active').val() === true && (root.child('staff').child(auth.uid).child('roleKey').val() === 'admin')))",
+      "$code": {
+        ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || (root.child('staff').child(auth.uid).child('active').val() === true && (root.child('staff').child(auth.uid).child('roleKey').val() === 'admin')))",
+        ".validate": "$code.matches(/^[A-Z0-9]{3,20}$/) && newData.hasChildren(['type']) && (newData.child('type').val() === 'percent' || newData.child('type').val() === 'flat' || newData.child('type').val() === 'free_delivery')",
+        "value": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && (newData.parent().child('type').val() !== 'percent' || newData.val() <= 90)"
+        },
+        "minOrder": {
+          ".validate": "newData.isNumber() && newData.val() >= 0"
+        },
+        "maxDiscount": {
+          ".validate": "newData.isNumber() && newData.val() >= 0"
+        },
+        "perUserLimit": {
+          ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 100"
+        },
+        "totalLimit": {
+          ".validate": "newData.isNumber() && newData.val() >= 0"
+        },
+        "usedCount": {
+          ".validate": "newData.val() === data.val() || !data.exists()"
+        },
+        "$other": {
+          ".validate": "newData.isString() || newData.isNumber() || newData.isBoolean()"
+        }
+      }
+    },
+    "couponRedemptions": {
+      ".read": "auth != null && (root.child('admins').child(auth.uid).val() === true || (root.child('staff').child(auth.uid).child('active').val() === true && (root.child('staff').child(auth.uid).child('roleKey').val() === 'admin')))",
+      ".write": false
+    },
+    "counters": {
+      ".read": false,
+      ".write": false
+    },
+    "stockAlerts": {
+      ".read": false,
       ".write": false
     }
   }

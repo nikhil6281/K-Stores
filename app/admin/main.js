@@ -6,6 +6,8 @@ import { startAt } from 'firebase/database';
 import { api, $, $$, esc, rupees, h, toast, sheet, confirmDialog, busy, watchNetwork, debounce, istToday, fmtDateTime, timeAgo, itemsOf, orderMs, STATUS_LABEL, downloadBlob } from '../shared/core.js';
 import { staffSession } from '../shared/staff-login.js';
 import { installTactile } from '../shared/tactile.js';
+import { initTheme, themeButton } from '../shared/ui.js';
+initTheme();
 
 const A = { me: null, view: 'dashboard', orders: new Map(), staff: {}, settings: {}, products: {}, categories: {}, alerts: [], range: { key: 'today', from: istToday(), to: istToday() }, orderFilter: 'active', orderQ: '', historyDays: 3 };
 const ACTIVE = ['pending_confirmation', 'placed', 'accepted', 'packing', 'packed', 'out_for_delivery'];
@@ -39,7 +41,7 @@ async function start() {
   document.body.innerHTML = `<div class="a-shell"><aside class="a-side" id="aSide"><div class="a-brand"><img src="./assets/logo/app-icon-192.png" alt=""><div><b>Sri Sai Admin</b><span>${esc(staff.name)} · ${esc(staff.roleLabel)}</span></div></div>
     ${NAV.filter(n => n[3]()).map(([k, i, l]) => `<button class="a-nav" data-nav="${k}"><span>${i}</span>${esc(l)}<span class="cnt" data-cnt="${k}" hidden></span></button>`).join('')}
     <div class="foot"><a href="worker.html" style="color:#cfe">Staff portal ›</a><br><button class="a-nav" id="aOut" style="padding:8px 0">↪ Sign out</button></div></aside>
-    <div class="a-main"><div class="a-top"><button class="icon-btn a-menu-btn" id="aMenu" aria-label="Menu">☰</button><h1 id="aTitle"></h1><span class="small muted" id="aClock"></span></div><div class="a-body" id="aBody"></div></div></div>`;
+    <div class="a-main"><div class="a-top"><button class="icon-btn a-menu-btn" id="aMenu" aria-label="Menu">☰</button><h1 id="aTitle"></h1><span class="small muted" id="aClock"></span>${themeButton()}</div><div class="a-body" id="aBody"></div></div></div>`;
   watchNetwork({ offline: 'You are offline. Data shown may be out of date and changes will fail.' });
   $$('[data-nav]').forEach(b => b.onclick = () => { go(b.dataset.nav); $('#aSide').classList.remove('open'); });
   $('#aMenu').onclick = () => $('#aSide').classList.toggle('open');
