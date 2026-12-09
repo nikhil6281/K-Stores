@@ -10,26 +10,29 @@ import { initTheme, themeButton, chime } from '../shared/ui.js';
 import { icon } from '../shared/icons.js';
 import { staffPushState, enableStaffPush, disableStaffPush, refreshStaffPush } from '../shared/staff-push.js';
 import { marketingView } from './marketing.js';
+import { customersView, performanceView } from './people.js';
+import { columnChart, rankedBars, tableView } from './charts.js';
 initTheme();
 
-const A = { me: null, view: 'dashboard', orders: new Map(), staff: {}, settings: {}, products: {}, categories: {}, alerts: [], range: { key: 'today', from: istToday(), to: istToday() }, orderFilter: 'active', orderQ: '', historyDays: 3 };
+const A = { me: null, view: 'dashboard', staffTab: 'team', orders: new Map(), staff: {}, settings: {}, products: {}, categories: {}, alerts: [], range: { key: 'today', from: istToday(), to: istToday() }, orderFilter: 'active', orderQ: '', historyDays: 3 };
 const ACTIVE = ['pending_confirmation', 'placed', 'accepted', 'packing', 'packed', 'out_for_delivery'];
 const can = (p) => (A.me.permissions || []).includes('*') || (A.me.permissions || []).includes(p);
 const isOwnerOrAdmin = () => ['owner', 'admin'].includes(A.me.role);
 const SL = (s) => STATUS_LABEL.en[s] || s;
 const statusBadge = (s) => `<span class="badge ${s === 'delivered' ? 'b-green' : ['cancelled', 'expired'].includes(s) ? 'b-red' : s === 'out_for_delivery' ? 'b-orange' : s === 'pending_confirmation' || s === 'payment_pending' ? 'b-amber' : 'b-blue'}">${esc(SL(s))}</span>`;
 const NAV = [
-  ['dashboard', '📊', 'Dashboard', () => can('orders.read') || can('finance.read')],
-  ['orders', '🧾', 'Orders', () => can('orders.read')],
-  ['finance', '💰', 'Workers & cash', () => can('finance.read')],
-  ['upi', '📱', 'UPI checks', () => can('finance.read')],
-  ['products', '🥬', 'Products', () => can('products.manage')],
-  ['marketing', '🏷️', 'Marketing', () => can('products.manage') && ['owner', 'admin', 'manager'].includes(A.me.role)],
-  ['staff', '👥', 'Staff', () => can('staff.manage') || can('orders.manage')],
-  ['settings', '⚙️', 'Settings', () => can('settings')],
-  ['alerts', '🔔', 'Alerts', () => can('orders.read') || can('finance.read')],
-  ['audit', '📜', 'Audit log', () => can('orders.manage') && A.me.role !== 'cashier'],
-  ['reports', '📥', 'Reports', () => can('reports')]
+  ['dashboard', 'dashboard', 'Dashboard', () => can('orders.read') || can('finance.read')],
+  ['orders', 'receipt', 'Orders', () => can('orders.read')],
+  ['finance', 'wallet', 'Workers & cash', () => can('finance.read')],
+  ['upi', 'qr', 'UPI checks', () => can('finance.read')],
+  ['products', 'basket', 'Products', () => can('products.manage')],
+  ['marketing', 'megaphone', 'Marketing', () => can('products.manage') && ['owner', 'admin', 'manager'].includes(A.me.role)],
+  ['customers', 'user', 'Customers', () => can('customers.read')],
+  ['staff', 'users', 'Staff', () => can('staff.manage') || can('orders.manage') || can('reports')],
+  ['settings', 'settings', 'Settings', () => can('settings')],
+  ['alerts', 'bell', 'Alerts', () => can('orders.read') || can('finance.read')],
+  ['audit', 'scroll', 'Audit log', () => can('orders.manage') && A.me.role !== 'cashier'],
+  ['reports', 'download', 'Reports', () => can('reports')]
 ];
 
 async function start() {
@@ -43,9 +46,9 @@ async function start() {
   });
   A.me = staff;
   document.body.innerHTML = `<div class="a-shell"><aside class="a-side" id="aSide"><div class="a-brand"><img src="./assets/logo/app-icon-192.png" alt=""><div><b>Sri Sai Admin</b><span>${esc(staff.name)} · ${esc(staff.roleLabel)}</span></div></div>
-    ${NAV.filter(n => n[3]()).map(([k, i, l]) => `<button class="a-nav" data-nav="${k}"><span>${i}</span>${esc(l)}<span class="cnt" data-cnt="${k}" hidden></span></button>`).join('')}
-    <div class="foot"><a href="worker.html" style="color:#cfe">Staff portal ›</a><br><button class="a-nav" id="aOut" style="padding:8px 0">↪ Sign out</button></div></aside>
-    <div class="a-main"><div class="a-top"><button class="icon-btn a-menu-btn" id="aMenu" aria-label="Menu">☰</button><h1 id="aTitle"></h1><span class="small muted" id="aClock"></span><button class="icon-btn alerts-btn" id="aAlerts"></button>${themeButton()}</div><div class="a-body" id="aBody"></div></div></div>`;
+    ${NAV.filter(n => n[3]()).map(([k, i, l]) => `<button class="a-nav" data-nav="${k}">${icon(i)}<span>${esc(l)}</span><span class="cnt" data-cnt="${k}" hidden></span></button>`).join('')}
+    <div class="foot"><a href="worker.html" style="color:#cfe">Staff portal ›</a><br><button class="a-nav" id="aOut" style="padding:8px 0">${icon('logout', { size: 18 })}<span>Sign out</span></button></div></aside>
+    <div class="a-main"><div class="a-top"><button class="icon-btn a-menu-btn" id="aMenu" aria-label="Menu">${icon('menu')}</button><h1 id="aTitle"></h1><span class="small muted" id="aClock"></span><button class="icon-btn alerts-btn" id="aAlerts"></button>${themeButton()}</div><div class="a-body" id="aBody"></div></div></div>`;
   watchNetwork({ offline: 'You are offline. Data shown may be out of date and changes will fail.' });
   $$('[data-nav]').forEach(b => b.onclick = () => { go(b.dataset.nav); $('#aSide').classList.remove('open'); });
   $('#aMenu').onclick = () => $('#aSide').classList.toggle('open');
@@ -66,6 +69,7 @@ async function start() {
   subscribe();
   const first = (location.hash.slice(1) && NAV.find(n => n[0] === location.hash.slice(1) && n[3]())) ? location.hash.slice(1) : NAV.find(n => n[3]())[0];
   go(first);
+  setInterval(() => { if (A.view === 'orders' && !orderSheet) renderSoft(); }, 60000); // keep "for N min" current
   setInterval(() => { $('#aClock').textContent = new Date().toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' }) + ' IST'; }, 15000);
 }
 
@@ -86,7 +90,7 @@ function subscribe() {
     for (const st of ACTIVE) onValue(query(ref(db, 'orders'), orderByChild('status'), equalTo(st)), (s) => mergeOrders(s.val(), (o) => o.status === st), (e) => toast(e.message, 'error'));
     loadHistory();
   }
-  if (can('staff.manage') || can('orders.manage') || can('finance.read')) onValue(ref(db, 'staff'), s => { A.staff = s.val() || {}; if (['staff', 'orders'].includes(A.view)) renderSoft(); });
+  if (can('staff.manage') || can('orders.manage') || can('finance.read')) onValue(ref(db, 'staff'), s => { A.staff = s.val() || {}; if (A.view === 'orders' || (A.view === 'staff' && A.staffTab === 'team')) renderSoft(); });
   if (can('products.manage')) onValue(ref(db, 'products'), s => { A.products = s.val() || {}; if (A.view === 'products') renderSoft(); });
   onValue(query(ref(db, 'alerts'), orderByChild('at'), limitToLast(150)), s => {
     A.alerts = Object.entries(s.val() || {}).map(([k, v]) => ({ ...v, _key: k })).sort((a, b) => b.at - a.at);
@@ -127,7 +131,7 @@ function render() {
   const nav = NAV.find(n => n[0] === A.view);
   $('#aTitle').textContent = nav ? nav[2] : '';
   const body = $('#aBody');
-  const views = { dashboard, orders: ordersView, finance: financeView, upi: upiView, products: productsView, marketing: (b) => marketingView(b, { A, can, isOwnerOrAdmin }), staff: staffView, settings: settingsView, alerts: alertsView, audit: auditView, reports: reportsView };
+  const views = { dashboard, orders: ordersView, finance: financeView, upi: upiView, products: productsView, marketing: (b) => marketingView(b, { A, can, isOwnerOrAdmin }), customers: (b) => customersView(b, { isOwnerOrAdmin, openOrderByKey }), staff: staffView, settings: settingsView, alerts: alertsView, audit: auditView, reports: reportsView };
   (views[A.view] || dashboard)(body);
 }
 
@@ -150,6 +154,7 @@ function rangeChips(onChange) {
 const rangeQs = () => `from=${encodeURIComponent(A.range.from)}&to=${encodeURIComponent(A.range.to)}`;
 
 // ---------- Dashboard ----------
+const canSales = () => can('reports') || can('finance.read');
 async function dashboard(body) {
   const today = istToday();
   const os = [...A.orders.values()];
@@ -157,40 +162,124 @@ async function dashboard(body) {
   const delivered = os.filter(o => o.status === 'delivered' && istDate(o.deliveredAtMs || Date.parse(o.deliveredAt)) === today);
   const count = (st) => os.filter(o => o.status === st).length;
   const unread = A.alerts.filter(a => !a.read);
-  body.innerHTML = `<div class="kpis">
-      <div class="kpi"><div class="k">Orders today</div><div class="v">${todays.length}</div><div class="s">${todays.filter(o => o.status === 'cancelled').length} cancelled</div></div>
-      <div class="kpi ${count('placed') ? 'warn' : ''}"><div class="k">Waiting to be taken</div><div class="v">${count('placed')}</div><div class="s">${count('pending_confirmation')} awaiting customer code</div></div>
-      <div class="kpi"><div class="k">Packing</div><div class="v">${count('accepted') + count('packing')}</div><div class="s">${count('packed')} packed</div></div>
+  const oldestWaiting = os.filter(o => o.status === 'placed').reduce((m, o) => Math.min(m, orderMs(o) || Infinity), Infinity);
+  body.innerHTML = `<h2 class="sec-h">Right now</h2><div class="kpis">
+      ${canSales() ? '' : `<div class="kpi"><div class="k">Orders today</div><div class="v">${todays.length}</div><div class="s">${todays.filter(o => o.status === 'cancelled').length} cancelled</div></div>`}
+      <div class="kpi ${count('placed') ? 'warn' : ''}"><div class="k">Waiting to be taken</div><div class="v">${count('placed')}</div><div class="s">${Number.isFinite(oldestWaiting) ? 'oldest ' + esc(timeAgo(oldestWaiting)) : 'none waiting'}</div></div>
+      <div class="kpi"><div class="k">Packing</div><div class="v">${count('accepted') + count('packing')}</div><div class="s">${count('packed')} packed, waiting for delivery</div></div>
       <div class="kpi"><div class="k">Out for delivery</div><div class="v">${count('out_for_delivery')}</div></div>
-      <div class="kpi good"><div class="k">Delivered today</div><div class="v">${delivered.length}</div><div class="s">${rupees(delivered.reduce((s, o) => s + Number(o.paymentCollection?.collected ?? o.codCollected ?? 0), 0))} recorded</div></div>
+      ${canSales() ? '' : `<div class="kpi good"><div class="k">Delivered today</div><div class="v">${delivered.length}</div></div>`}
       <div class="kpi ${unread.length ? 'bad' : ''}"><div class="k">Unread alerts</div><div class="v">${unread.length}</div></div>
     </div>
-    <div id="dashFin" class="mt-l"></div>
+    <div id="dashFin" class="mt"></div>
     <div class="cols2 mt-l"><div class="panel"><div class="panel-h"><h3>Live orders</h3><button class="btn btn-ghost btn-sm" data-goto="orders">All orders ›</button></div><div class="table-wrap">${ordersTable(os.filter(o => ACTIVE.includes(o.status)).sort((a, b) => orderMs(a) - orderMs(b)).slice(0, 12), true)}</div></div>
-    <div class="panel"><div class="panel-h"><h3>Recent alerts</h3><button class="btn btn-ghost btn-sm" data-goto="alerts">All ›</button></div><div class="panel-b">${unread.slice(0, 8).map(alertRow).join('') || '<p class="muted small">No unread alerts.</p>'}</div></div></div>`;
+    <div class="panel"><div class="panel-h"><h3>Recent alerts</h3><button class="btn btn-ghost btn-sm" data-goto="alerts">All ›</button></div><div class="panel-b">${unread.slice(0, 8).map(alertRow).join('') || '<p class="muted small">No unread alerts.</p>'}</div></div></div>
+    ${canSales() ? '<h2 class="sec-h mt-xl">Sales</h2><div id="salesRange"></div><div id="dashSales" class="sales"></div>' : ''}`;
   body.querySelectorAll('[data-goto]').forEach(b => b.onclick = () => go(b.dataset.goto));
   bindOrderRows(body);
-  if (can('finance.read')) {
-    try {
-      const f = await api(`/api/admin/finance/summary?from=${today}&to=${today}`);
-      const box = $('#dashFin'); if (!box) return;
-      const T = f.totals;
-      box.innerHTML = `<div class="kpis">
-        <div class="kpi"><div class="k">Collected today</div><div class="v">${rupees(T.period.collected)}</div><div class="s">💵 ${rupees(T.period.cash)} · 📱 ${rupees(T.period.upi)}</div></div>
-        <div class="kpi ${T.cashInHand > 0 ? 'warn' : ''}"><div class="k">Cash with workers</div><div class="v">${rupees(T.cashInHand)}</div><div class="s">not yet handed over</div></div>
-        <div class="kpi ${f.pendingHandovers.length ? 'warn' : ''}"><div class="k">Handovers to confirm</div><div class="v">${f.pendingHandovers.length}</div><div class="s">${rupees(f.pendingHandovers.reduce((s, x) => s + x.declaredAmount, 0))}</div></div>
-        <div class="kpi ${T.upiPendingAll > 0 ? 'warn' : ''}"><div class="k">UPI to verify</div><div class="v">${rupees(T.upiPendingAll)}</div><div class="s">${T.upiFlaggedAll ? rupees(T.upiFlaggedAll) + ' flagged' : 'all time'}</div></div>
-        <div class="kpi"><div class="k">Workers online</div><div class="v">${f.workers.filter(w => w.shift?.status === 'online').length}</div><div class="s">of ${f.workers.filter(w => w.active).length} active</div></div>
-      </div>`;
-    } catch (e) { const box = $('#dashFin'); if (box) box.innerHTML = `<div class="notice notice-warn">${esc(e.message)}</div>`; }
+  if (canSales()) {
+    const onRange = () => { $('#salesRange').replaceChildren(rangeChips(onRange)); renderSales(); };
+    $('#salesRange').append(rangeChips(onRange));
+    renderSales();
+  }
+  if (can('finance.read')) renderFinance(today);
+}
+
+// Finance tiles: refreshed at most every 30 s (the dashboard redraws on every order change).
+const finCache = { at: 0, html: '' };
+async function renderFinance(today) {
+  const box = () => $('#dashFin');
+  if (finCache.html) box().innerHTML = finCache.html;
+  if (Date.now() - finCache.at < 30000) return;
+  finCache.at = Date.now();
+  try {
+    const f = await api(`/api/admin/finance/summary?from=${today}&to=${today}`);
+    const T = f.totals;
+    finCache.html = `<div class="kpis">
+      <div class="kpi"><div class="k">Collected today</div><div class="v">${rupees(T.period.collected)}</div><div class="s">Cash ${rupees(T.period.cash)} · UPI ${rupees(T.period.upi)}</div></div>
+      <div class="kpi ${T.cashInHand > 0 ? 'warn' : ''}"><div class="k">Cash with workers</div><div class="v">${rupees(T.cashInHand)}</div><div class="s">not yet handed over</div></div>
+      <div class="kpi ${f.pendingHandovers.length ? 'warn' : ''}"><div class="k">Handovers to confirm</div><div class="v">${f.pendingHandovers.length}</div><div class="s">${rupees(f.pendingHandovers.reduce((s, x) => s + x.declaredAmount, 0))}</div></div>
+      <div class="kpi ${T.upiPendingAll > 0 ? 'warn' : ''}"><div class="k">UPI to verify</div><div class="v">${rupees(T.upiPendingAll)}</div><div class="s">${T.upiFlaggedAll ? rupees(T.upiFlaggedAll) + ' flagged' : 'all time'}</div></div>
+      <div class="kpi"><div class="k">Workers online</div><div class="v">${f.workers.filter(w => w.shift?.status === 'online').length}</div><div class="s">of ${f.workers.filter(w => w.active).length} active</div></div>
+    </div>`;
+  } catch (e) { finCache.at = 0; finCache.html = `<div class="notice notice-warn">${esc(e.message)}</div>`; }
+  if (box() && A.view === 'dashboard') box().innerHTML = finCache.html;
+}
+
+// Sales section: KPIs + orders by hour/day + top products for the chosen range. Cached for 60 s per range;
+// while a new range loads, the previous one stays on screen, dimmed.
+const salesCache = { qs: '', at: 0, data: null, loading: '' };
+const hr12 = (h) => `${h % 12 || 12}${h < 12 || h === 24 ? 'am' : 'pm'}`;
+async function renderSales() {
+  const qs = rangeQs();
+  const box = $('#dashSales'); if (!box) return;
+  if (salesCache.data) drawSales(box, salesCache.data);
+  else box.innerHTML = `<div class="kpis">${'<div class="kpi"><div class="skel skel-line w60"></div><div class="skel skel-big mt"></div></div>'.repeat(4)}</div><div class="cols2 mt-l"><div class="skel" style="height:260px"></div><div class="skel" style="height:260px"></div></div>`;
+  const fresh = salesCache.qs === qs && Date.now() - salesCache.at < 60000;
+  box.classList.toggle('stale', !fresh && !!salesCache.data);
+  if (fresh || salesCache.loading === qs) return;
+  salesCache.loading = qs;
+  try {
+    const d = await api(`/api/admin/sales?${qs}`, { method: 'GET' });
+    Object.assign(salesCache, { qs, at: Date.now(), data: d });
+  } catch (e) {
+    const b = $('#dashSales');
+    if (b) { b.classList.remove('stale'); b.innerHTML = `<div class="panel"><div class="empty-mini">${icon('warn', { size: 22 })}<span>${esc(e.message)}</span><button class="btn btn-ghost btn-sm" id="salesRetry">${icon('retry', { size: 16 })}<span>Try again</span></button></div></div>`; $('#salesRetry').onclick = () => renderSales(); }
+    return;
+  } finally { if (salesCache.loading === qs) salesCache.loading = ''; }
+  const b = $('#dashSales');
+  if (b && A.view === 'dashboard' && rangeQs() === qs) { b.classList.remove('stale'); drawSales(b, salesCache.data); }
+}
+function drawSales(box, s) {
+  const days = s.daily.length;
+  const span = s.from === s.to ? (s.from === istToday() ? 'today' : s.from) : `${s.from} → ${s.to}`;
+  box.innerHTML = `<div class="kpis">
+      <div class="kpi"><div class="k">Orders</div><div class="v prop">${s.orders}</div><div class="s">${s.cancelled} cancelled${s.active ? ` · ${s.active} open` : ''}</div></div>
+      <div class="kpi good"><div class="k">Delivered sales</div><div class="v prop">${rupees(s.sales)}</div><div class="s">${s.delivered} delivered</div></div>
+      <div class="kpi"><div class="k">Average order value</div><div class="v prop">${rupees(s.aov)}</div><div class="s">per delivered order</div></div>
+      <div class="kpi"><div class="k">Items ordered</div><div class="v prop">${s.items}</div><div class="s">${days > 1 ? `over ${days} days` : esc(span)}</div></div>
+    </div>
+    <div class="cols2 mt-l">
+      <div class="panel"><div class="panel-h"><div><h3>Orders by hour</h3><div class="panel-sub">When orders were placed (IST)${days > 1 ? `, all ${days} days added up` : ''}</div></div></div><div class="chart-b" id="chHour"></div><div id="chHourT"></div></div>
+      <div class="panel"><div class="panel-h"><div><h3>Top products</h3><div class="panel-sub">By quantity ordered, cancelled orders left out</div></div></div><div class="chart-b" id="chTop"></div><div id="chTopT"></div></div>
+    </div>
+    ${days > 1 ? '<div class="panel mt-l"><div class="panel-h"><div><h3>Orders per day</h3><div class="panel-sub">Orders placed each day (IST)</div></div></div><div class="chart-b" id="chDay"></div><div id="chDayT"></div></div>' : ''}`;
+  const hours = s.hourly.map((v, h) => ({ h, v }));
+  const used = hours.filter(x => x.v > 0).map(x => x.h);
+  const first = Math.min(7, ...used), last = Math.max(21, ...used);
+  const hourly = hours.slice(first, last + 1).map(({ h, v }) => ({ label: `${hr12(h)}–${hr12(h + 1)}`, short: hr12(h).replace('am', 'a').replace('pm', 'p'), value: v }));
+  if (!s.orders) box.querySelector('#chHour').innerHTML = `<div class="empty-mini">${icon('chart', { size: 22 })}<span>No orders in this period.</span></div>`;
+  else {
+    columnChart(box.querySelector('#chHour'), hourly, { title: 'Orders by hour of day', unit: 'orders' });
+    box.querySelector('#chHourT').innerHTML = tableView(['Hour', 'Orders'], hourly.map(x => [x.label, String(x.value)]));
+  }
+  if (!s.top.length) box.querySelector('#chTop').innerHTML = `<div class="empty-mini">${icon('basket', { size: 22 })}<span>No products ordered in this period.</span></div>`;
+  else {
+    rankedBars(box.querySelector('#chTop'), s.top.map(p => ({ name: p.name, value: p.qty, tip: `${p.name} · ${rupees(p.sales)} · ${p.orders} order${p.orders === 1 ? '' : 's'}` })), { unit: '' });
+    box.querySelector('#chTopT').innerHTML = tableView(['Product', 'Quantity', 'Sales', 'Orders'], s.top.map(p => [p.name, String(p.qty), rupees(p.sales), String(p.orders)]));
+  }
+  if (days > 1) {
+    const dl = s.daily.map(d => { const dt = new Date(d.date + 'T00:00:00Z'); return { label: dt.toLocaleDateString('en-IN', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' }), short: dt.toLocaleDateString('en-IN', { timeZone: 'UTC', day: 'numeric', month: 'short' }), value: d.orders, tip: `${dt.toLocaleDateString('en-IN', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' })} · ${rupees(d.sales)} delivered` }; });
+    columnChart(box.querySelector('#chDay'), dl, { title: 'Orders per day', unit: 'orders', height: 180 });
+    box.querySelector('#chDayT').innerHTML = tableView(['Day', 'Orders', 'Delivered', 'Delivered sales'], s.daily.map((d, i) => [dl[i].label, String(d.orders), String(d.delivered), rupees(d.sales)]));
   }
 }
 function istDate(ms) { return ms ? new Date(ms + 330 * 60000).toISOString().slice(0, 10) : ''; }
 
 // ---------- Orders ----------
+// How long an active order has been in its current step; amber/red past the usual time for that step.
+const STEP_LIMIT_MIN = { placed: 5, accepted: 10, packing: 20, packed: 15, out_for_delivery: 45, pending_confirmation: 15 };
+function stepAge(o) {
+  if (!ACTIVE.includes(o.status)) return '';
+  const since = Number(o.timeline?.[o.status]) || Date.parse(o.status === 'out_for_delivery' ? o.outForDeliveryAt : '') || orderMs(o);
+  if (!since) return '';
+  const m = Math.max(0, Math.floor((Date.now() - since) / 60000));
+  const txt = m < 1 ? 'just now' : m < 60 ? `for ${m} min` : `for ${Math.floor(m / 60)} h ${m % 60} min`;
+  return `<span class="tiny step-age ${m >= (STEP_LIMIT_MIN[o.status] || 30) ? 'late' : 'muted'}">${esc(txt)}</span>`;
+}
 function ordersTable(list, compact) {
   if (!list.length) return '<p class="muted small" style="padding:14px">No orders.</p>';
-  return `<table class="tbl"><thead><tr><th>Order</th><th>Customer</th>${compact ? '' : '<th>Area</th>'}<th class="r">Amount</th><th>Status</th><th>Worker</th><th>Placed</th></tr></thead><tbody>${list.map(o => `<tr class="clickable" data-order="${esc(o._key)}"><td><b>#${esc(o.id || o._key)}</b>${o.deliveryIssue?.open ? ' <span class="badge b-red">issue</span>' : ''}${o.paymentMethod && o.paymentMethod !== 'cod' ? ' <span class="badge b-gray">legacy online</span>' : ''}</td><td>${esc(o.customer?.name || '')}</td>${compact ? '' : `<td>${esc(o.customer?.landmark || o.customer?.pin || '')}</td>`}<td class="r num">${rupees(o.paymentCollection?.collected ?? o.amountDue ?? o.total)}</td><td>${statusBadge(o.status)}</td><td>${esc(o.claimedBy?.name || o.deliveredByName || '—')}</td><td class="small muted">${esc(timeAgo(orderMs(o)))}</td></tr>`).join('')}</tbody></table>`;
+  return `<table class="tbl"><thead><tr><th>Order</th><th>Customer</th>${compact ? '' : '<th>Area</th>'}<th class="r">Amount</th><th>Status</th><th>Worker</th><th>Placed</th></tr></thead><tbody>${list.map(o => `<tr class="clickable" data-order="${esc(o._key)}"><td><b>#${esc(o.id || o._key)}</b>${o.deliveryIssue?.open ? ' <span class="badge b-red">issue</span>' : ''}${o.paymentMethod && o.paymentMethod !== 'cod' ? ' <span class="badge b-gray">legacy online</span>' : ''}</td><td>${esc(o.customer?.name || '')}</td>${compact ? '' : `<td>${esc(o.customer?.landmark || o.customer?.pin || '')}</td>`}<td class="r num">${rupees(o.paymentCollection?.collected ?? o.amountDue ?? o.total)}</td><td>${statusBadge(o.status)}${stepAge(o)}</td><td>${esc(o.claimedBy?.name || o.deliveredByName || '—')}${o.packedBy?.name && o.deliveryBy?.name && o.packedBy.name !== o.deliveryBy.name ? `<span class="tiny muted step-age">packed by ${esc(o.packedBy.name)}</span>` : ''}</td><td class="small muted">${esc(timeAgo(orderMs(o)))}</td></tr>`).join('')}</tbody></table>`;
 }
 function bindOrderRows(root) { root.querySelectorAll('[data-order]').forEach(r => r.onclick = () => openOrder(r.dataset.order)); }
 function ordersView(body) {
@@ -216,6 +305,13 @@ function ordersView(body) {
   bindOrderRows(body);
 }
 let orderSheet = null;
+/** Opens an order that may not be in the loaded window (e.g. from a customer's history). */
+async function openOrderByKey(key) {
+  if (!A.orders.has(key)) {
+    try { const s = await get(ref(db, `orders/${key}`)); if (!s.exists()) { toast('Order not found', 'error'); return; } A.orders.set(key, { ...s.val(), _key: key }); } catch (e) { toast(e.message, 'error'); return; }
+  }
+  openOrder(key);
+}
 function openOrder(key) {
   orderSheet = sheet({ title: 'Order', wide: true, body: '<div id="osb"></div>', onClose: () => { orderSheet = null; } });
   orderSheet.key = key;
@@ -239,15 +335,15 @@ function renderOrderSheet() {
   const manage = can('orders.manage');
   const st = o.status;
   el.innerHTML = `<div class="row between wrap gap"><div><h2>#${esc(o.id || o._key)}</h2><div class="small muted">${esc(fmtDateTime(orderMs(o)))} · ${esc(o.source || 'web')}</div></div>${statusBadge(st)}</div>
-    ${o.deliveryIssue?.open ? `<div class="notice notice-danger mt">⚠️ Delivery issue: ${esc(o.deliveryIssue.reason)} — ${esc(o.deliveryIssue.by || '')}</div>` : ''}
+    ${o.deliveryIssue?.open ? `<div class="notice notice-danger mt">${icon('warn', { size: 16 })} Delivery issue: ${esc(o.deliveryIssue.reason)} — ${esc(o.deliveryIssue.by || '')}</div>` : ''}
     ${o.paymentStatus === 'refund_manual_check_needed' ? '<div class="notice notice-warn mt">Legacy prepaid order was cancelled. Check the old payment record and refund manually if money was received.</div>' : ''}
     <div class="cols2 mt">
-      <div class="panel"><div class="panel-h"><h3>Customer</h3>${c.phone ? `<a class="btn btn-ghost btn-sm" href="tel:+91${esc(c.phone)}">📞 Call</a>` : ''}</div><div class="panel-b small"><b>${esc(c.name || '')}</b> · ${esc(c.phone || '')}<br>${esc(c.address || '')}${c.landmark ? ', ' + esc(c.landmark) : ''} ${esc(c.pin || '')}${c.notes ? `<div class="notice notice-info mt">📝 ${esc(c.notes)}</div>` : ''}${c.scheduledSlot ? `<div class="mt">🕒 Scheduled: ${esc(c.scheduledSlot)}</div>` : ''}${o.customerAccountDeleted ? '<div class="badge b-gray mt">Account deleted</div>' : ''}</div></div>
+      <div class="panel"><div class="panel-h"><h3>Customer</h3>${c.phone ? `<a class="btn btn-ghost btn-sm" href="tel:+91${esc(c.phone)}">${icon('phone', { size: 16 })}<span>Call</span></a>` : ''}</div><div class="panel-b small"><b>${esc(c.name || '')}</b> · ${esc(c.phone || '')}<br>${esc(c.address || '')}${c.landmark ? ', ' + esc(c.landmark) : ''} ${esc(c.pin || '')}${c.notes ? `<div class="notice notice-info mt">${icon('file', { size: 16 })} ${esc(c.notes)}</div>` : ''}${c.scheduledSlot ? `<div class="mt">${icon('schedule', { size: 16 })} Scheduled: ${esc(c.scheduledSlot)}</div>` : ''}${o.customerAccountDeleted ? '<div class="badge b-gray mt">Account deleted</div>' : ''}</div></div>
       <div class="panel"><div class="panel-h"><h3>Payment</h3></div><div class="panel-b small">
         <div class="bill-row"><span>Items</span><span>${rupees(o.subtotal)}</span></div>${o.couponCode ? `<div class="bill-row"><span>Coupon ${esc(o.couponCode)}</span><span>− ${rupees(o.discount || 0)}</span></div>` : ''}<div class="bill-row"><span>Delivery fee</span><span>${rupees(o.deliveryFee || 0)}</span></div>${o.handlingFee ? `<div class="bill-row"><span>Handling fee</span><span>${rupees(o.handlingFee)}</span></div>` : ''}${o.tip ? `<div class="bill-row"><span>Tip for delivery partner</span><span>${rupees(o.tip)}</span></div>` : ''}<div class="bill-row strong"><span>Order total</span><span>${rupees(o.total)}</span></div>
         <div class="bill-row strong"><span>Amount due at door</span><span>${rupees(o.amountDue ?? o.total)}</span></div>
         <div class="mt">Method: <b>${esc(o.paymentMethod === 'cod' || !o.paymentMethod ? 'Pay on delivery (cash/UPI)' : o.paymentMethod + ' (legacy)')}</b>${o.payPref ? ` · customer plans to pay by <b>${o.payPref === 'upi' ? 'UPI' : 'cash'}</b>` : ''} · status <span class="badge b-gray">${esc(o.paymentStatus || '')}</span></div>
-        ${pc ? `<div class="notice notice-ok mt">Recorded by ${esc(o.deliveredByName || '')}: 💵 ${rupees(pc.cash)} · 📱 ${rupees(pc.upi)}${pc.upiRef ? ' (ref ' + esc(pc.upiRef) + ')' : ''} = <b>${rupees(pc.collected)}</b>${pc.cashTendered ? `<br><span class="small">Customer gave ${rupees(pc.cashTendered)} cash · change returned ${rupees(pc.changeGiven || 0)}</span>` : ''}${o.otpVerified === false ? '<br><b>Delivered without OTP (owner approval)</b>' : ' · OTP verified'}</div>` : ''}
+        ${pc ? `<div class="notice notice-ok mt">Recorded by ${esc(o.deliveredByName || '')}: cash ${rupees(pc.cash)} · UPI ${rupees(pc.upi)}${pc.upiRef ? ' (ref ' + esc(pc.upiRef) + ')' : ''} = <b>${rupees(pc.collected)}</b>${pc.cashTendered ? `<br><span class="small">Customer gave ${rupees(pc.cashTendered)} cash · change returned ${rupees(pc.changeGiven || 0)}</span>` : ''}${o.otpVerified === false ? '<br><b>Delivered without OTP (owner approval)</b>' : ' · OTP verified'}</div>` : ''}
       </div></div>
     </div>
     <div class="panel mt"><div class="panel-h"><h3>Items (${items.length})</h3></div><div class="table-wrap"><table class="tbl"><tbody>${items.map((it, i) => `<tr style="${un[i] ? 'text-decoration:line-through;color:var(--muted)' : ''}"><td>${esc(it.name)}<div class="tiny muted">${esc(it.nameTe || '')}</div></td><td>${esc(it.unit || '')}</td><td class="r">× ${Number(it.quantity) || 0}</td><td class="r num">${rupees((Number(it.price) || 0) * (Number(it.quantity) || 0))}</td><td>${o.packingChecks?.[i] ? '✓' : un[i] ? 'N/A' : ''}</td></tr>`).join('')}</tbody></table></div></div>
@@ -562,10 +658,25 @@ async function importProducts(file) {
 // ---------- Staff ----------
 const ROLE_OPTS = [['delivery', 'Delivery worker'], ['packer', 'Packing staff'], ['cashier', 'Cashier'], ['manager', 'Manager'], ['admin', 'Admin']];
 function staffView(body) {
+  const canTeam = can('staff.manage') || can('orders.manage'), canPerf = can('reports') || can('staff.manage');
+  if (!canTeam) A.staffTab = 'perf';
+  if (!canPerf) A.staffTab = 'team';
+  const seg = canTeam && canPerf ? `<div class="seg" role="tablist">${[['team', 'users', 'Team'], ['perf', 'gauge', 'Performance']].map(([k, ic, l]) => `<button role="tab" aria-selected="${A.staffTab === k}" class="${A.staffTab === k ? 'on' : ''}" data-stab="${k}">${icon(ic, { size: 16 })}<span>${l}</span></button>`).join('')}</div>` : '';
+  if (A.staffTab === 'perf') {
+    body.innerHTML = `${seg}<div id="perfBox"></div>`;
+    bindStaffTabs(body);
+    performanceView(body.querySelector('#perfBox'), { rangeChips, rangeQs });
+    return;
+  }
+  teamView(body, seg);
+}
+function bindStaffTabs(body) { body.querySelectorAll('[data-stab]').forEach(b => b.onclick = () => { A.staffTab = b.dataset.stab; render(); }); }
+function teamView(body, seg) {
   const list = Object.entries(A.staff).filter(([k, s]) => s && !(k.startsWith('staff_inv_') && s.linkedUid)).map(([k, s]) => ({ ...s, uid: k })).sort((a, b) => (b.active === true) - (a.active === true) || String(a.name).localeCompare(String(b.name)));
-  body.innerHTML = `<div class="toolbar">${can('staff.manage') ? '<button class="btn btn-primary btn-sm" id="sNew">＋ Add staff</button>' : ''}${can('orders.manage') ? '<button class="btn btn-ghost btn-sm" id="sMsg">💬 Message workers</button>' : ''}</div>
+  body.innerHTML = `${seg}<div class="toolbar">${can('staff.manage') ? `<button class="btn btn-primary btn-sm" id="sNew">${icon('plus', { size: 16 })}<span>Add staff</span></button>` : ''}${can('orders.manage') ? `<button class="btn btn-ghost btn-sm" id="sMsg">${icon('chat', { size: 16 })}<span>Message workers</span></button>` : ''}</div>
     <div class="panel"><div class="table-wrap"><table class="tbl"><thead><tr><th>Name</th><th>Role</th><th>Login</th><th>Shift</th><th>Status</th><th></th></tr></thead><tbody>${list.map(s => `<tr><td><b>${esc(s.name)}</b>${s.uid.startsWith('staff_inv_') ? ' <span class="badge b-amber">invited — not signed in yet</span>' : ''}</td><td>${esc((ROLE_OPTS.find(r => r[0] === s.roleKey) || [, s.role || 'Delivery worker'])[1])}</td><td class="small">${esc(s.phone || '')}${s.phone && s.email ? '<br>' : ''}${esc(s.email || '')}</td><td>${s.shift?.status === 'online' ? `<span class="badge b-green">Online · ${esc(timeAgo(s.shift.since))}</span>` : '<span class="badge b-gray">Offline</span>'}</td><td>${s.active ? '<span class="badge b-green">Active</span>' : '<span class="badge b-red">Disabled</span>'}</td><td>${can('staff.manage') && s.uid !== A.me.uid ? `<button class="btn btn-ghost btn-sm" data-se="${esc(s.uid)}">Edit</button> <button class="btn btn-ghost btn-sm" data-sa="${esc(s.uid)}" data-on="${s.active ? '0' : '1'}">${s.active ? 'Disable' : 'Enable'}</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">No staff yet.</td></tr>'}</tbody></table></div></div>
     <p class="tiny muted mt">Staff sign in at /worker (delivery and packing staff) or /admin (cashier, manager, admin) with Continue with Google, using the Google account (Gmail) you enter here. Each portal signs out anyone whose role does not belong there. Disabling a staff member blocks their access immediately. Roles: Delivery worker (pack + deliver + collect), Packing staff (pack only), Cashier (finance), Manager (orders, products, reports), Admin (everything except owner settings).</p>`;
+  bindStaffTabs(body);
   body.querySelector('#sNew')?.addEventListener('click', () => editStaff(null));
   body.querySelector('#sMsg')?.addEventListener('click', messageWorkers);
   body.querySelectorAll('[data-se]').forEach(b => b.onclick = () => editStaff(b.dataset.se));

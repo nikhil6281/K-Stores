@@ -5,6 +5,7 @@ import { variantsOf, dealFor, resolveLine, applyCoupon, normCode, bill, cleanTip
 import { orderUpdate, loadOrder, restoreStock, CUSTOMER_CANCELLABLE, FINAL_STATUSES, poolEntry } from '../lib/orders.js';
 import { rateLimit } from '../lib/ratelimit.js';
 import { notifyNewOrder, pushToStaff } from '../lib/notify.js';
+import { noteProfile, noteOrder } from '../lib/customers.js';
 
 export const DEFAULT_PINS = ['515001', '515002', '515003', '515004', '515005'];
 
@@ -124,6 +125,7 @@ async function syncProfile(ctx) {
   const name = cleanText(ctx.body.name, 60);
   if (name.length >= 2 && !(profile && profile.name)) patch.name = name;
   await ctx.db.patch(`users/${u.uid}/profile`, patch);
+  await ctx.later(() => noteProfile(ctx, u.uid, { name: patch.name || profile?.name, email: patch.email, createdAt: Date.parse(profile?.createdAt || patch.createdAt || '') || null }));
   if (!profile) await ctx.audit('CUSTOMER_REGISTERED', { actorRole: 'customer', details: `uid ${u.uid} via ${patch.loginMethod}` });
   return json({ success: true, created: !profile, profile: { ...(profile || {}), ...patch } });
 }
@@ -249,6 +251,7 @@ async function createOrder(ctx) {
   await ctx.db.update(paths);
   await ctx.notifyCustomer(order, 'placed');
   await ctx.later(() => notifyNewOrder(ctx, order));
+  await ctx.later(() => noteOrder(ctx, u.uid, order));
   if (lowNow.length) await ctx.later(() => lowStockAlert(ctx, lowNow));
   return json({ success: true, orderId: order.id, pushKey, total, subtotal, deliveryFee: amounts.deliveryFee, status: order.status, pendingConfirmation: false });
 }
@@ -478,7 +481,7 @@ async function deleteAccount(ctx) {
   const mine = await ctx.db.query('orders', { orderBy: 'uid', equalTo: u.uid });
   const active = Object.values(mine).filter(o => ['pending_confirmation', 'placed', 'accepted', 'packing', 'packed', 'out_for_delivery'].includes(o.status));
   if (active.length) fail(409, 'ACTIVE_ORDER', 'You have an order in progress. You can delete your account after it is delivered or cancelled.');
-  const paths = { [`users/${u.uid}`]: null, [`orderRequests/${u.uid}`]: null };
+  const paths = { [`users/${u.uid}`]: null, [`orderRequests/${u.uid}`]: null, [`customerIndex/${u.uid}`]: null };
   for (const [k, o] of Object.entries(mine)) {
     // Order records are kept for accounting; remove precise location and mark the account as deleted.
     paths[`orders/${k}/customer/geo`] = null;

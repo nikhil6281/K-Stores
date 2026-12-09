@@ -4,6 +4,11 @@ import { fail, cleanText, requireKey, money, phone10, newId, sha256Hex } from '.
 import { loadOrder, orderUpdate, amountDue, canTransition, withContact, FINAL_STATUSES } from '../lib/orders.js';
 import { recordDelivery, normalizeUpiRef } from './staff.js';
 import { pushToStaff, pushToUser } from '../lib/notify.js';
+import { customerIndex, rebuildCustomerIndex } from '../lib/customers.js';
+import { ordersAround, teamPerformance } from '../lib/performance.js';
+import { parseRange } from '../lib/util.js';
+import { rateLimit } from '../lib/ratelimit.js';
+import { ordersPlaced, salesSummary } from '../lib/sales.js';
 
 async function ownerOrAdmin(ctx) {
   const a = await ctx.requirePerm('orders.manage');
@@ -289,6 +294,75 @@ export function adminRoutes(api) {
     }
     await ctx.audit('OFFER_BROADCAST', { details: `${title} — sent ${sent}` });
     return json({ success: true, sentCount: sent, skippedCount: skipped });
+  });
+
+  // ---- Customers (owner / admin / manager) ----
+  const CUSTOMER_SORTS = { recent: (a, b) => (b.lastOrderAt || b.joinedAt || 0) - (a.lastOrderAt || a.joinedAt || 0), orders: (a, b) => b.orders - a.orders || b.spent - a.spent, spent: (a, b) => b.spent - a.spent || b.orders - a.orders, new: (a, b) => (b.joinedAt || 0) - (a.joinedAt || 0) };
+  api.get('/api/admin/customers', async (ctx) => {
+    await ctx.requirePerm('customers.read');
+    const q = cleanText(ctx.url.searchParams.get('q'), 60).toLowerCase();
+    const digits = q.replace(/\D/g, '');
+    const sort = CUSTOMER_SORTS[ctx.url.searchParams.get('sort')] ? ctx.url.searchParams.get('sort') : 'recent';
+    const limit = Math.min(Math.max(Number(ctx.url.searchParams.get('limit')) || 50, 1), 200);
+    const offset = Math.max(Number(ctx.url.searchParams.get('offset')) || 0, 0);
+    const [idx, staff, admins] = await Promise.all([customerIndex(ctx), ctx.db.get('staff'), ctx.db.get('admins')]);
+    let rows = Object.entries(idx).filter(([, c]) => c && typeof c === 'object').map(([uid, c]) => ({ uid, name: c.name || '', email: c.email || '', phone: c.phone || '', joinedAt: c.joinedAt || null, lastLoginAt: c.lastLoginAt || null, lastOrderAt: c.lastOrderAt || null, orders: c.orders || 0, delivered: c.delivered || 0, spent: c.spent || 0, staff: !!((staff && staff[uid]) || (admins && admins[uid])) }));
+    const totals = { customers: rows.length, ordered: rows.filter(r => r.orders > 0).length, repeat: rows.filter(r => r.delivered >= 2).length };
+    if (q) rows = rows.filter(r => r.name.toLowerCase().includes(q) || r.email.includes(q) || (digits.length >= 3 && String(r.phone).includes(digits)));
+    rows.sort(CUSTOMER_SORTS[sort]);
+    const meta = await ctx.db.get('meta/customerIndex');
+    return json({ success: true, totals, total: rows.length, offset, customers: rows.slice(offset, offset + limit), builtAt: meta?.builtAt || null });
+  });
+
+  api.get('/api/admin/customer', async (ctx) => {
+    await ctx.requirePerm('customers.read');
+    const uid = requireKey(ctx.url.searchParams.get('uid'), 'uid');
+    const [user, idx, orders] = await Promise.all([
+      ctx.db.get(`users/${uid}`), ctx.db.get(`customerIndex/${uid}`),
+      ctx.db.query('orders', { orderBy: 'uid', equalTo: uid })
+    ]);
+    if (!user && !idx && !Object.keys(orders).length) fail(404, 'NOT_FOUND', 'Customer not found.');
+    const p = user?.profile || {};
+    const addresses = Object.entries(user?.addresses || {}).filter(([, a]) => a && typeof a === 'object').map(([id, a]) => ({ id, tag: a.tag || 'home', name: a.name || '', phone: a.phone || '', address: a.address || '', landmark: a.landmark || '', pin: a.pin || '', isDefault: a.isDefault === true, geo: a.geo && Number.isFinite(Number(a.geo.lat)) && Number.isFinite(Number(a.geo.lng)) ? { lat: Number(a.geo.lat), lng: Number(a.geo.lng) } : null }));
+    const list = Object.entries(orders).filter(([, o]) => o && typeof o === 'object').map(([k, o]) => ({ key: k, id: o.id || k, status: o.status, total: money(Number(o.total) || 0), items: Array.isArray(o.items) ? o.items.reduce((s, i) => s + (Number(i.quantity) || 0), 0) : 0, createdAt: Number(o.createdAtMs) || Date.parse(o.createdAt || '') || 0, worker: o.deliveredByName || o.claimedBy?.name || null, stars: o.rating?.stars || null }))
+      .sort((a, b) => b.createdAt - a.createdAt);
+    const delivered = list.filter(o => o.status === 'delivered');
+    return json({ success: true, customer: {
+      uid, name: p.name || idx?.name || '', email: p.email || idx?.email || '', phone: idx?.phone || addresses.find(a => a.isDefault)?.phone || addresses[0]?.phone || '',
+      joinedAt: Date.parse(p.createdAt || '') || idx?.joinedAt || null, lastLoginAt: Date.parse(p.lastLoginAt || '') || idx?.lastLoginAt || null, loginMethod: p.loginMethod || null,
+      offers: user?.notificationPreferences?.offersAndReminders === true, devices: Object.keys(user?.fcmTokens || {}).length, wishlist: Object.keys(user?.wishlist || {}).length,
+      addresses, orders: list.slice(0, 100), orderCount: list.length,
+      stats: { orders: list.length, delivered: delivered.length, cancelled: list.filter(o => o.status === 'cancelled').length, spent: money(delivered.reduce((s, o) => s + o.total, 0)), avgOrder: delivered.length ? money(delivered.reduce((s, o) => s + o.total, 0) / delivered.length) : 0 }
+    } });
+  });
+
+  api.post('/api/admin/customers/rebuild', async (ctx) => {
+    await ownerOrAdmin(ctx);
+    await rateLimit(ctx, 'customer-rebuild', ctx.actor.uid, 6, 3600);
+    const idx = await rebuildCustomerIndex(ctx);
+    await ctx.audit('CUSTOMER_LIST_RECOUNTED', { details: `${Object.keys(idx).length} customers` });
+    return json({ success: true, count: Object.keys(idx).length });
+  });
+
+  // ---- Dashboard sales ----
+  api.get('/api/admin/sales', async (ctx) => {
+    const a = await ctx.loadActor();
+    if (!a || !(can(a, 'reports') || can(a, 'finance.read'))) fail(403, 'FORBIDDEN', 'You do not have permission for this action.');
+    const { from, to, start, end } = parseRange(ctx.url, ctx.nowMs);
+    if (end - start > 93 * 86400000) fail(400, 'INVALID_RANGE', 'Choose up to 3 months.');
+    return json({ success: true, from, to, ...salesSummary(await ordersPlaced(ctx, start, end), start, end) });
+  });
+
+  // ---- Worker performance ----
+  api.get('/api/admin/staff/performance', async (ctx) => {
+    const a = await ctx.loadActor();
+    if (!a || !(can(a, 'reports') || can(a, 'staff.manage'))) fail(403, 'FORBIDDEN', 'You do not have permission for this action.');
+    const { from, to, start, end } = parseRange(ctx.url, ctx.nowMs);
+    if (end - start > 93 * 86400000) fail(400, 'INVALID_RANGE', 'Choose up to 3 months.');
+    const [orders, staffRaw] = await Promise.all([ordersAround(ctx, start, end), ctx.db.get('staff')]);
+    const staff = Object.fromEntries(Object.entries(staffRaw || {}).map(([k, s]) => [k, s && typeof s === 'object' ? { ...s, roleKey: roleOf(s) } : s]));
+    const workers = teamPerformance(orders, staff, start, end);
+    return json({ success: true, from, to, workers, totals: { delivered: workers.reduce((s, w) => s + w.delivered, 0), packed: workers.reduce((s, w) => s + w.packed, 0) } });
   });
 
   api.get('/api/admin/me', async (ctx) => {

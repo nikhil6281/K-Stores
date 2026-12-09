@@ -41,6 +41,8 @@ Each phase ends with tests (API, rules, browser), screenshots at 360 px and desk
 | `stockAlerts/{productId}/{uid}` | "Notify me" requests, written by the API | New |
 | `staffTokens/{uid}/{hash}` | Staff push devices `{token, app: worker\|admin, updatedAt}`; written by the signed-in active staff member, read only by the API | New |
 | `settings` | `etaMinutes`, `handlingFee`, `tipOptions`, `lowStockThreshold`, `supportPhone` | Defaults used when missing |
+| `customerIndex/{uid}` | One small row per customer for the admin list `{name, email, phone, joinedAt, lastLoginAt, orders, delivered, spent, lastOrderAt}`, kept up to date by the API on sign-in, order and delivery; removed when the customer deletes their account. Not readable from any browser (API only) | Built once from `users` and `orders` the first time the owner opens Customers (adds data only), or again with "Recount" |
+| `meta/customerIndex` | `{version, builtAt, count}` for the list above | New |
 
 ## Files
 

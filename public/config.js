@@ -67,3 +67,18 @@ if (typeof window !== 'undefined') {
 if (typeof globalThis !== 'undefined') {
   globalThis.APP_CONFIG = APP_CONFIG;
 }
+
+// Store page only (<script data-prefetch-catalog>): ask for the product list straight away, while the
+// app code is still downloading. The app picks this request up instead of starting its own.
+if (typeof document !== 'undefined' && typeof fetch === 'function') {
+  (function () {
+    var cs = document.currentScript;
+    if (!cs || !cs.hasAttribute('data-prefetch-catalog')) return;
+    try {
+      var local = ['localhost', '127.0.0.1'].indexOf(location.hostname) >= 0;
+      var emu = local && (/[?&]emu=1(&|$)/.test(location.search) || localStorage.getItem('ss_emu') === '1');
+      var base = emu ? 'http://127.0.0.1:8787' : APP_CONFIG.workerApi;
+      window.__ssCatalog = { base: base, p: fetch(base + '/api/catalog', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }) };
+    } catch (e) { /* the app fetches it itself */ }
+  })();
+}

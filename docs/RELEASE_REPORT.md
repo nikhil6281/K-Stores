@@ -9,6 +9,35 @@ Branch: `claude/vigilant-brahmagupta-phjxwt`, merged into `main`.
 - Cloud Functions: not deployed. Billing is off for the Firebase project, so functions cannot run there; the API sends order notifications.
 - Live check: `node tests/smoke-live.mjs` passes (store, search, cart, checkout, worker and admin portals, policy pages). Real orders still need a sign-in test by the owner.
 
+## Update: Redesign batch 3 — worker and admin panels, performance (built and tested, not yet released)
+
+What changed
+- Worker panel: tabs are now Available / My orders / Completed / Messages with clear icons. My orders shows each order's progress (5-step bar), item count and how long ago it was placed; orders on the way have one-tap Navigate (Google Maps) and Call buttons on the card. The order screen always has Call, and Navigate for delivery workers. Completed shows today's (or any day's) deliveries with the time each took, the customer's stars, average time per order and ride time, customer rating, tips, then the money section (cash, UPI, cash with you, hand-over) as before. Packing staff see packed count and average packing time. The panel opens on My orders when you already have orders.
+- Admin dashboard: "Right now" (waiting orders with the oldest one's age, packing, out for delivery, alerts, today's money, live orders) and a new "Sales" section with Today / Yesterday / 7 days / This month / Custom: orders, delivered sales, average order value, items ordered, orders by hour of day, top products and (for several days) orders per day. Every chart has hover/tap details and a "Show as table" view. Works in dark mode and on phones.
+- Admin Customers (owner, admin, manager): every customer with phone, orders, delivered orders, amount spent, last order and sign-up date; search by name, email or phone; sort by recent activity, most orders, top spenders or newest. Tapping a customer shows their saved addresses (with map pin), order history (worker and stars per order) and totals; tapping an order opens it. Cashiers and workers cannot see this.
+- Admin Staff → Performance: deliveries, packed orders, average delivery / ride / packing time, rating and tips per worker for any date range.
+- Admin orders table: each active order shows how long it has been in its current step ("Placed for 12 min"), in red when it is past the usual time; the worker column also shows who packed it when someone else delivered. Menu and buttons use the same icon set as the store.
+- Store speed: the product list is requested as soon as the page starts (in parallel with the app code), `config.js` no longer blocks the first paint, and Google's sign-in helper (an extra script and hidden page) loads only for signed-out visitors once the page has settled or when a sign-in screen opens, not on every visit. Sessions are stored exactly as before, so nobody is signed out.
+- Service worker cache `sri-sai-v34`.
+
+New API endpoints (all check the staff role on the server)
+- `GET /api/admin/customers` and `GET /api/admin/customer?uid=` (permission `customers.read`: owner, admin, manager), `POST /api/admin/customers/rebuild` (owner/admin, rate-limited, audited).
+- `GET /api/admin/sales?from&to` (reports or finance permission; up to 3 months).
+- `GET /api/admin/staff/performance?from&to` (reports or staff management; up to 3 months).
+- `GET /api/staff/summary` now also returns `work` (the worker's own deliveries, times and ratings for that day).
+
+Data (additions only): `customerIndex/{uid}` and `meta/customerIndex` (see `docs/REDESIGN_PLAN.md`). No security-rules change is needed: the existing rules already refuse every browser read and write outside the listed paths, and the queries use existing indexes. Nothing existing is changed or removed.
+
+Lighthouse (mobile, simulated slow 4G): the live site before this batch scored Performance 87, Accessibility 100, Best Practices 96, SEO 100 (LCP 3.9 s). The batch-3 build on a local server went from 83 to 86–87 with LCP 4.2 s → 3.6 s; the local server is slower than GitHub Pages and cannot use the live API (it refuses the local address), so the live score is measured again after release. The remaining Best Practices item is a console error caused by the test machine's network proxy, not by the site.
+
+Tests: API 66/66 (new: customer list built from existing data, kept current by orders and deliveries, search/sort, one customer's history, recount permissions, deleted accounts removed, database rules refuse direct reads, worker completed-today numbers, team performance, dashboard sales and permissions), end-to-end 3/3 (now also checking the worker tabs and completed list, dashboard charts and table view, staff performance and the customer history), static checks pass, lint shows only the 6 old warnings.
+
+Preview (360 px phone, local test data): `docs/screenshots/batch3-preview.png`.
+
+Release steps (after approval): back up the rules and database, deploy the API, publish the website (no rules change), fast-forward `main`, run `node tests/smoke-live.mjs`, run Lighthouse on the live site. Roll back: `npx wrangler rollback` in `worker/` and re-publish the previous `gh-pages` commit.
+
+Owner to check after release: open Admin → Customers once (the list is built from your existing customers and orders the first time), Admin → Staff → Performance, and the Sales section on the dashboard. Ask a worker to open Completed after their next delivery. Sign out and sign in again with Google on a phone to confirm sign-in.
+
 ## Update: Redesign batch 2 — live order bar, tracking and notifications (deployed 2026-12-09)
 
 - API: Worker version `d4e7f878-f932-420b-8f3a-71a1299df94c`. Roll back to the previous version `6d538ad8-8415-467f-93e0-70bc541bc728` with `npx wrangler rollback` in `worker/`.

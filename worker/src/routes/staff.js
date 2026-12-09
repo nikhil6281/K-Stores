@@ -3,6 +3,8 @@ import { json, can } from '../app.js';
 import { fail, cleanText, requireKey, randomOtp6, randomHex, hmacHex, constantTimeEqual, money, newId, sealString, maskPhone, istDateKey, istDayBounds } from '../lib/util.js';
 import { loadOrder, orderUpdate, itemsOf, amountDue, withContact, ACTIVE_STATUSES } from '../lib/orders.js';
 import { workerSummary } from './finance.js';
+import { noteDelivered } from '../lib/customers.js';
+import { ordersAround, workerStats } from '../lib/performance.js';
 
 export const OTP_TTL_MS = 15 * 60000;
 export const OTP_MAX_ATTEMPTS = 5;
@@ -183,7 +185,8 @@ export function staffRoutes(api) {
     const a = await ctx.requirePerm('staff.pack');
     const date = ctx.url.searchParams.get('date') || istDateKey(ctx.nowMs);
     const [start, end] = istDayBounds(date);
-    return json({ success: true, date, ...(await workerSummary(ctx, a.uid, start, end, { includeRows: true })) });
+    const [money_, work] = await Promise.all([workerSummary(ctx, a.uid, start, end, { includeRows: true }), ordersAround(ctx, start, end).then(os => workerStats(os, a.uid, start, end))]);
+    return json({ success: true, date, ...money_, work });
   });
 
   api.post('/api/staff/handover-request', async (ctx) => {
@@ -318,6 +321,7 @@ export async function recordDelivery(ctx, { key, order, worker, cash, upi, upiRe
     await ctx.alert('collection_difference', `Order #${order.id}: collected ₹${entry.collected} vs due ₹${due} (${differenceReason}).`, { orderKey: key, workerUid: worker.uid });
   }
   await ctx.notifyCustomer(order, 'delivered');
+  await ctx.later(() => noteDelivered(ctx, order.uid, entry.collected));
   return { success: true, orderId: order.id, collection: entry };
 }
 

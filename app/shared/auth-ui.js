@@ -1,7 +1,7 @@
 // Sign-in card shared by the store (/), worker (/worker) and admin (/admin) portals.
 // The only way to sign in is "Continue with Google". Who may use the staff portals is decided by
 // the server (see staff-login.js), never here.
-import { auth, NATIVE, EMULATOR, GoogleAuthProvider, signInWithPopup, signInWithRedirect, signInWithCredential } from './firebase.js';
+import { auth, NATIVE, EMULATOR, GoogleAuthProvider, signInWithCredential, googlePopup, googleRedirect, warmUpSignIn } from './firebase.js';
 import { ApiFailure, esc, h, busy } from './core.js';
 import { haptic, btnSuccess } from './tactile.js';
 
@@ -57,9 +57,9 @@ export async function signInWithGoogle() {
   }
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({ prompt: 'select_account' });
-  try { return await signInWithPopup(auth, provider); }
+  try { return await googlePopup(provider); }
   catch (e) {
-    if (e.code === 'auth/operation-not-supported-in-this-environment') { await signInWithRedirect(auth, provider); return null; }
+    if (e.code === 'auth/operation-not-supported-in-this-environment') { await googleRedirect(provider); return null; }
     if (CANCELLED.includes(e.code)) return null;
     throw e;
   }
@@ -88,6 +88,7 @@ const GOOGLE_G = '<svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="t
  * portal: 'customer' or 'staff' (only changes the note). onSignedIn(user) runs after a successful sign-in.
  */
 export function authCard({ portal = 'customer', lang = 'en', onSignedIn } = {}) {
+  warmUpSignIn();
   const T = STR[lang] || STR.en;
   const root = h(`<div class="auth">
     <button type="button" class="btn btn-google btn-lg btn-block" data-a="google">${GOOGLE_G}<span>${esc(T.google)}</span></button>

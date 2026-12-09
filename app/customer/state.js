@@ -170,10 +170,16 @@ export function loadCachedCatalog() {
 }
 export async function fetchCatalog() {
   let data = null;
-  try {
-    const r = await fetch(API_BASE + '/api/catalog', { cache: 'no-store' });
-    if (r.ok) data = await r.json();
-  } catch { /* fall back to the database */ }
+  // Started by config.js while the app code was still loading (first load only).
+  const pre = window.__ssCatalog && window.__ssCatalog.base === API_BASE ? window.__ssCatalog.p : null;
+  window.__ssCatalog = null;
+  if (pre) data = await pre;
+  if (!data) {
+    try {
+      const r = await fetch(API_BASE + '/api/catalog', { cache: 'no-store' });
+      if (r.ok) data = await r.json();
+    } catch { /* fall back to the database */ }
+  }
   if (!data) {
     try {
       const [p, c, s, d] = await Promise.all(['products', 'categories', 'settings', 'deals'].map(x => get(ref(db, x))));

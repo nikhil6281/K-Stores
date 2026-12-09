@@ -60,3 +60,32 @@ body { background: var(--bg); padding-bottom: calc(72px + var(--safe-b)); font-s
 .change-box .v { font-size: 32px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .w-head .theme-btn { color: #fff; width: 38px; height: 38px; }
 .w-head .theme-btn:hover { background: rgba(255,255,255,.12); }
+
+/* Batch 3: icons, progress, completed list */
+.wnav button .i { display: grid; place-items: center; height: 26px; }
+.wnav button.on .i { transform: translateY(-1px); }
+.w-head .lang-btn.icon-only { display: grid; place-items: center; width: 38px; height: 38px; padding: 0; }
+.ic-row { display: inline-flex; align-items: center; gap: 5px; }
+.meta.ic-row, .small.ic-row, .notice.ic-row { display: flex; }
+.notice.ic-row .ic { flex: none; margin-top: 2px; }
+.w-steps { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin-top: 12px; }
+.w-steps span { height: 5px; border-radius: 3px; background: var(--line-2); }
+.w-steps span.on { background: var(--brand); }
+.oc .acts .btn, .detail-acts .btn, .big-actions .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.detail-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.detail-acts > :only-child { grid-column: 1 / -1; }
+.detail-acts .btn { min-height: 48px; }
+.empty .em-ic, .empty-s .ic { color: var(--muted); opacity: .7; }
+.empty .em-ic { display: grid; place-items: center; width: 76px; height: 76px; border-radius: 50%; background: var(--surface-2); margin: 0 auto 10px; }
+.empty-s { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 18px 8px; text-align: center; color: var(--muted); }
+.w-h2 { font-size: 17px; font-weight: 800; margin: 4px 0 10px; }
+.stat .s { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.stat .v small { font-size: 14px; font-weight: 700; color: var(--muted); margin-left: 2px; }
+.done-row { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--line-2); }
+.done-row:last-child { border-bottom: 0; }
+.done-row .pay-tags { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; margin-top: 4px; }
+.stars-mini { color: var(--saffron-500); letter-spacing: 1px; font-size: 13px; }
+.w-head .who b, .w-head .who span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.oc .id { white-space: nowrap; font-size: 17px; }
+.oc .top .grow { min-width: 0; }
+@media (max-width: 370px) { .oc .id { font-size: 16px; } .oc .amt { font-size: 18px; } }

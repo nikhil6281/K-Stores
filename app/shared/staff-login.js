@@ -2,7 +2,7 @@
 // Continue with Google only (see auth-ui.js). There is no public sign-up:
 // the server decides who is staff, and each portal decides which staff roles it accepts.
 // Anyone else is signed out at once and shown "Unauthorized access".
-import { auth, NATIVE, onAuthStateChanged, signOut, getRedirectResult } from './firebase.js';
+import { auth, NATIVE, onAuthStateChanged, signOut, redirectResult, redirectPending } from './firebase.js';
 import { api, esc, h } from './core.js';
 import { authCard, authErrorMessage } from './auth-ui.js';
 
@@ -22,7 +22,7 @@ export function staffSession({ title, subtitle, mount = document.body, lang = 'e
   return new Promise((resolve) => {
     let card = null;
     let pendingError = null; // shown after the sign-out we trigger ourselves
-    if (!NATIVE) getRedirectResult(auth).catch((e) => { const m = authErrorMessage(e, lang); if (m) showLogin({ text: m }); });
+    if (!NATIVE && redirectPending()) redirectResult().catch((e) => { const m = authErrorMessage(e, lang); if (m) showLogin({ text: m }); });
 
     onAuthStateChanged(auth, async (user) => {
       if (!user) { showLogin(pendingError); pendingError = null; return; }

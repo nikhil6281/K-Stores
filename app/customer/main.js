@@ -2,7 +2,7 @@
 // Screens live in their own modules; Orders and Account load on first use.
 import '../shared/base.css';
 import './customer.css';
-import { auth, db, EMULATOR, NATIVE, onAuthStateChanged, getRedirectResult, ref, onValue, get, query, orderByChild, equalTo, update } from '../shared/firebase.js';
+import { auth, db, EMULATOR, NATIVE, onAuthStateChanged, redirectResult, redirectPending, warmUpSignIn, ref, onValue, get, query, orderByChild, equalTo, update } from '../shared/firebase.js';
 import { api, $, $$, esc, rupees, toast, watchNetwork, debounce, STATUS_LABEL, orderMs, closeTopSheet } from '../shared/core.js';
 import { icon } from '../shared/icons.js';
 import { errorState } from '../shared/ui.js';
@@ -300,7 +300,9 @@ function init() {
   if (loadCachedCatalog()) S.catalogFresh = false;
   fromHash();
   loadCatalog();
-  if (!NATIVE) getRedirectResult(auth).catch((e) => { const m = authErrorMessage(e, S.lang); if (m) toast(m, 'error', 6000); });
+  if (!NATIVE && redirectPending()) redirectResult().catch((e) => { const m = authErrorMessage(e, S.lang); if (m) toast(m, 'error', 6000); });
+  // Signed-out visitors: get Google sign-in ready once the page has settled (signed-in ones never need it).
+  addEventListener('load', () => setTimeout(() => { if (!NATIVE && !auth.currentUser) (window.requestIdleCallback || setTimeout)(() => { if (!auth.currentUser) warmUpSignIn(); }); }, 3000), { once: true });
   onAuthStateChanged(auth, onUser);
   if ('serviceWorker' in navigator && !EMULATOR && location.protocol === 'https:') {
     navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});

@@ -253,6 +253,11 @@ test('worker claims, packs (one item unavailable), delivers with doorstep code a
   assert.equal(coll.otpVerified, true);
   await work.click('.wnav [data-tab="today"]');
   await work.waitForSelector('#hoBtn', { timeout: 10000 });
+  // Batch 3: Available / My orders / Completed / Messages; today's completed list with time and rating.
+  assert.deepEqual(await work.$$eval('.wnav button .l', (ls) => ls.map((l) => l.textContent)), ['Available', 'My orders', 'Completed', 'Messages']);
+  assert.match(await work.textContent('.stat.ok'), /Delivered\s*1/);
+  assert.match(await work.textContent('.done-row'), /min/);
+  assert.match(await work.textContent('.done-row'), /★★★★★/);
   await work.click('#hoBtn');
   await work.click('#hoGo');
   await work.waitForSelector('text=waiting for owner', { timeout: 10000 });
@@ -269,6 +274,12 @@ test('owner confirms cash handover, verifies UPI, edits a price, adds staff, sav
   assert.equal(await admin.$('#aSide'), null, 'no admin content was shown');
   await googleSignInUI(admin, OWNER_EMAIL, 'Owner');
   await admin.waitForSelector('#dashFin .kpi', { timeout: 15000 });
+  // Batch 3: sales for today, orders by hour and top products, each with a table view.
+  await admin.waitForSelector('#chHour svg', { timeout: 15000 });
+  assert.match(await admin.textContent('#dashSales'), /Delivered sales/);
+  assert.ok((await admin.$$('#chHour .viz-col')).length >= 1, 'a column for the hour of the order');
+  assert.ok((await admin.$$('#chTop .rb-row')).length >= 1, 'top products listed');
+  assert.ok(await admin.$('#chHourT details.viz-table'), 'chart has a table view');
   await admin.click('[data-nav="finance"]');
   await admin.waitForSelector('[data-hoc]', { timeout: 10000 });
   await admin.click('[data-hoc]');
@@ -295,6 +306,16 @@ test('owner confirms cash handover, verifies UPI, edits a price, adds staff, sav
   await admin.click('#stGo');
   await admin.waitForTimeout(1000);
   assert.ok(Object.values(await db.get('staff')).some((s) => s.name === 'Venkat' && s.roleKey === 'delivery'));
+  // Batch 3: worker performance, the customer list and one customer's order history.
+  await admin.click('[data-stab="perf"]');
+  await admin.waitForSelector('.tbl.perf', { timeout: 10000 });
+  assert.match(await admin.textContent('.tbl.perf tbody'), /Ravi Kumar[\s\S]*1/);
+  await admin.click('[data-nav="customers"]');
+  await admin.waitForSelector('[data-cu]', { timeout: 15000 });
+  await admin.click('[data-cu]');
+  await admin.waitForSelector('[data-ok]', { timeout: 10000 });
+  assert.match(await admin.textContent('#cub'), /Delivered/);
+  await admin.keyboard.press('Escape');
   await admin.click('[data-nav="settings"]');
   assert.equal(await admin.$('[name="orderConfirmationOtp"]'), null, 'order confirmation code setting is gone');
   // An old phone-only account (from before email sign-in) is moved into the customer's email account.
