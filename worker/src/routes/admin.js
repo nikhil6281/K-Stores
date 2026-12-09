@@ -1,8 +1,9 @@
 // Owner / admin / manager endpoints: assignment, status control, delivery overrides, staff management, offers.
 import { json, can, roleOf, STAFF_ROLES, ROLE_LABELS, ROLE_PERMS } from '../app.js';
 import { fail, cleanText, requireKey, money, phone10, newId, sha256Hex } from '../lib/util.js';
-import { loadOrder, orderUpdate, amountDue, canTransition, FINAL_STATUSES } from '../lib/orders.js';
+import { loadOrder, orderUpdate, amountDue, canTransition, withContact, FINAL_STATUSES } from '../lib/orders.js';
 import { recordDelivery, normalizeUpiRef } from './staff.js';
+import { pushToStaff, pushToUser } from '../lib/notify.js';
 
 async function ownerOrAdmin(ctx) {
   const a = await ctx.requirePerm('orders.manage');
@@ -48,11 +49,14 @@ export function adminRoutes(api) {
     const fields = { claimedByUid: target, claimedBy: worker, claimedAt: new Date(ctx.nowMs).toISOString(), assignedBy: a.name };
     if (order.status === 'placed') fields.status = 'accepted';
     if (order.status === 'out_for_delivery') { fields.deliveryBy = worker; fields.arrivedAt = null; }
+    await withContact(ctx, order, fields);
     const paths = orderUpdate(ctx, key, order, fields, { event: 'assigned', to: worker.name, from: order.claimedBy?.name || null, reason: cleanText(ctx.body.reason, 200) || null });
     if (order.status === 'out_for_delivery') paths[`deliveryOtps/${key}`] = null; // new worker must re-trigger the code
     await ctx.db.update(paths);
     await ctx.audit('ORDER_ASSIGNED', { orderId: order.id, orderKey: key, staffUid: target, details: `${order.claimedBy?.name || 'Unassigned'} → ${worker.name}` });
     if (fields.status) await ctx.notifyCustomer(order, 'accepted');
+    const where = String(order.customer?.landmark || order.customer?.pin || '').slice(0, 40);
+    await ctx.later(() => pushToStaff(ctx, { app: 'worker', uids: [target] }, { title: 'Order assigned to you', body: `#${order.id} · ₹${order.amountDue ?? order.total}${where ? ' · ' + where : ''}`, tag: `sri-sai-assigned-${order.id}`, type: 'order_assigned' }));
     return json({ success: true });
   };
   api.post('/api/admin/order/assign', assign);
@@ -83,6 +87,7 @@ export function adminRoutes(api) {
     const fields = { status: to };
     if (to === 'packed') fields.amountDue = amountDue(order);
     if (to === 'packed' && order.status === 'out_for_delivery') fields.arrivedAt = null;
+    await withContact(ctx, order, fields);
     const paths = orderUpdate(ctx, key, order, fields, { event: `status_${to}`, by: 'store' });
     if (to === 'packed') paths[`deliveryOtps/${key}`] = null;
     await ctx.db.update(paths);
@@ -277,14 +282,10 @@ export function adminRoutes(api) {
       if (u?.notificationPreferences?.offersAndReminders !== true) { skipped++; continue; } // offers are opt-in only
       const hist = Object.values(u?.offerHistory || {});
       if (hist.filter(h => ctx.nowMs - Date.parse(h.sentAt) < 7 * 86400000).length >= 3) { skipped++; continue; }
-      const tokens = Object.values(u?.fcmTokens || {}).map(v => (typeof v === 'string' ? v : v?.token)).filter(Boolean);
-      if (!tokens.length) { skipped++; continue; }
-      let ok = false;
-      for (const t of tokens.slice(0, 3)) {
-        const r = await ctx.sendPush(t, { title, body: message, url: `./?n=${offerId}`, offerId, tag: 'sri-sai-offer', type: 'sales_offer' }).catch(() => null);
-        if (r && r.ok) ok = true;
-      }
-      if (ok) { sent++; await ctx.db.put(`users/${uid}/offerHistory/${offerId}`, { offerId, title, sentAt: new Date(ctx.nowMs).toISOString(), type: 'owner_broadcast' }); } else skipped++;
+      // Opted-in customers get the offer in their inbox; `sent` counts the ones a push reached.
+      const pushed = await pushToUser(ctx, uid, { title, body: message, url: `./?n=${offerId}`, offerId, tag: 'sri-sai-offer', type: 'sales_offer' }, 'offer');
+      if (pushed > 0) sent++; else skipped++;
+      await ctx.db.put(`users/${uid}/offerHistory/${offerId}`, { offerId, title, sentAt: new Date(ctx.nowMs).toISOString(), type: 'owner_broadcast' });
     }
     await ctx.audit('OFFER_BROADCAST', { details: `${title} — sent ${sent}` });
     return json({ success: true, sentCount: sent, skippedCount: skipped });

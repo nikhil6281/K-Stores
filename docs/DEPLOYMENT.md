@@ -67,7 +67,7 @@ git worktree add ../ghp origin/gh-pages
 cd ../ghp && git rm -rq . && cp -a ../K-Stores/dist/. . && git add -A && git commit -m "Publish site" && git push origin HEAD:gh-pages
 ```
 
-`gh-pages` must contain the **built** files from `dist/`, not the source. The service worker version is `sri-sai-v31`, so installed copies update on their next visit.
+`gh-pages` must contain the **built** files from `dist/`, not the source. The service worker version is `sri-sai-v33`, so installed copies update on their next visit.
 
 Rollback: revert the publish commit on `gh-pages` (`git revert <commit>` in the worktree, then push). The last source-based site is commit `801c781`.
 

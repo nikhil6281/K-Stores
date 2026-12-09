@@ -121,6 +121,7 @@ test('customer browses, searches in Telugu transliteration, logs in and places a
   await shot(cust, 'customer-placed');
   await cust.click('#goTrack');
   await cust.waitForSelector('#trk .steps');
+  assert.ok(await cust.$('#trk .trk-hero .trk-eta b'), 'tracking counts down the minutes left');
   const orders = Object.values(await db.get('orders'));
   assert.equal(orders.length, 1);
   assert.equal(orders[0].paymentMethod, 'cod');
@@ -133,6 +134,15 @@ test('customer browses, searches in Telugu transliteration, logs in and places a
   // Offers are opt-in: off by default, and the switch stores the customer's choice.
   await cust.goto(BASE + '/?emu=1#account');
   await cust.waitForSelector('[data-act="offers"]');
+  // Live order bar above the navigation on every screen, and the inbox has the "Order placed" message.
+  await cust.waitForSelector('#liveBar .lb-card', { timeout: 10000 });
+  assert.match(await cust.textContent('#liveBar'), /Order placed[\s\S]*Arriving in \d+ mins/);
+  await cust.waitForTimeout(600); // let the slide-in finish
+  const [lb, nv] = await Promise.all([cust.$eval('#liveBar', (e) => e.getBoundingClientRect().toJSON()), cust.$eval('.bnav', (e) => e.getBoundingClientRect().toJSON())]);
+  assert.ok(lb.bottom <= nv.top, `the live bar sits above the bottom navigation ${JSON.stringify([lb.bottom, nv.top])}`);
+  await cust.waitForSelector('#bellBadge:not([hidden])', { timeout: 10000 });
+  assert.equal((await cust.textContent('#bellBadge')).trim(), '1');
+  await shot(cust, 'customer-live-bar');
   assert.match(await cust.textContent('[data-act="offers"] .badge'), /Off/);
   await cust.click('[data-act="offers"]');
   await cust.waitForFunction(() => /On/.test(document.querySelector('[data-act="offers"] .badge')?.textContent || ''));
@@ -209,6 +219,9 @@ test('worker claims, packs (one item unavailable), delivers with doorstep code a
   await cust.goto(BASE + '/?emu=1#orders');
   await cust.click('[data-act="track"]');
   await cust.waitForSelector('[data-act="show-code"]', { timeout: 15000 });
+  // The delivery partner's name and a call button (their staff phone) while the order is on the way.
+  assert.match(await cust.textContent('#trk .wc-card'), /Ravi Kumar is delivering your order/);
+  assert.equal(await cust.getAttribute('#trk .wc-call', 'href'), 'tel:+919000000011');
   await cust.click('[data-act="show-code"]');
   await cust.waitForSelector('.code-box');
   const code = (await cust.textContent('.code-box')).trim();
@@ -223,6 +236,15 @@ test('worker claims, packs (one item unavailable), delivers with doorstep code a
   await work.click('[data-complete]');
   await work.waitForSelector('#okDone', { timeout: 10000 });
   await work.click('#okDone');
+  // The open tracking screen turns into "Delivered" by itself; the customer rates the order.
+  await cust.waitForSelector('#trk .rate-card', { timeout: 10000 });
+  assert.equal(await cust.$('#trk .wc-card'), null, 'no worker phone after delivery');
+  await cust.click('#trk [data-act="rate-star"][data-v="5"]');
+  await cust.fill('#rateCmt', 'Very fresh');
+  await cust.click('#trk [data-act="rate-send"]');
+  await cust.waitForSelector('#trk .rate-card.done', { timeout: 10000 });
+  const rated = Object.values(await db.get('orders'))[0].rating;
+  assert.deepEqual([rated.stars, rated.comment], [5, 'Very fresh']);
   const coll = Object.values(await db.get('collections'))[0];
   assert.equal(coll.cash + coll.upi, due);
   assert.equal(coll.upiRef, 'UTR123456789');

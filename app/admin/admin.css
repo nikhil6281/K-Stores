@@ -69,3 +69,4 @@ body { background: var(--bg); }
 .form-grid > label.row { min-height: 44px; align-items: center; }
 .form-grid > label.row input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--brand); }
 .sz-tbl input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--brand); }
+.alerts-btn.on { color: var(--brand); background: var(--brand-50); }

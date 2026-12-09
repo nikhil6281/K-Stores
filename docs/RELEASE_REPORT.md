@@ -9,6 +9,29 @@ Branch: `claude/vigilant-brahmagupta-phjxwt`, merged into `main`.
 - Cloud Functions: not deployed. Billing is off for the Firebase project, so functions cannot run there; the API sends order notifications.
 - Live check: `node tests/smoke-live.mjs` passes (store, search, cart, checkout, worker and admin portals, policy pages). Real orders still need a sign-in test by the owner.
 
+## Update: Redesign batch 2 — live order bar, tracking and notifications (built and tested; not deployed yet)
+
+Waiting for the owner's approval to release. Nothing below is live until then.
+
+What changed
+- Live order bar: a card above the bottom navigation on every screen while an order is in progress ("Order is being packed · Arriving in 12 mins", progress bar, Track). It updates by itself as the order moves. With several orders it shows "2 orders in progress" and you swipe between them. When an order is delivered it shows "Delivered ✓" for 5 seconds, then hides. It hides under sheets and on the search screen, and sits above the cart bar when both show.
+- Tracking: a header with the current step and a minutes-left countdown; the name of the worker packing or delivering the order with a Call button (the worker's own phone from their staff record, copied onto the order only while it is being packed or delivered and removed when it ends); timeline with times; rating (1–5 stars and an optional comment) once delivered, for 30 days, one rating per order. Ratings of 1–2 stars raise an admin alert.
+- Customer notifications: all push messages are now in English and short. Every order update (and opted-in offers) also goes to a new in-app inbox: a bell in the header with an unread badge, "Mark all as read", and tapping a message opens that order. Status toasts no longer pile up; they show only when the live bar or the open tracking screen does not already show the change.
+- Worker panel: "Turn on order alerts" (banner on the New tab and in the ⋮ menu) saves the phone for push. Pushes: "New order available" (online workers) and "Order assigned to you". The new-order sound is now the shared two-tone chime with vibration, and an order assigned by the store shows "Order #… was assigned to you".
+- Admin panel: a bell button in the top bar turns on push for that device. Pushes: "New order", "Order waiting for a worker" (not taken for 5 minutes, once per order), low stock (once, when stock crosses the low-stock level). While the panel is open, a new order plays a chime, vibrates and shows a toast.
+- Push links are full https addresses (from `FRONTEND_URL`), and tapping a staff notification opens or focuses the admin or worker panel instead of the store.
+- Service worker cache `sri-sai-v33`; the manifest theme colour matches the brand green.
+
+Database rules (additions only, nothing removed or loosened)
+- `staffTokens/{uid}/{id}`: write by that signed-in staff member only while their staff record is active (or by the owner); `{token, app: worker|admin, updatedAt}` only; nobody can read it from a browser.
+- `users/{uid}/inbox/{id}`: the customer can read their own messages, mark them read, or delete them; they cannot create or change a message.
+
+Tests: API 58/58, end-to-end 3/3 (now also checking the live bar position, the inbox badge, the worker name and call link, and rating a delivered order), static checks pass, lint shows only the 6 old warnings.
+
+Release steps (after approval): back up the rules and database, deploy the API, publish the rules, publish the website, fast-forward `main`, run `node tests/smoke-live.mjs`.
+
+Configuration: nothing new is needed. Push uses the existing `fcmVapidKey` in `public/config.js` and the API's existing Firebase service-account secret. Each worker and admin must tap "Turn on order alerts" once on their own phone or computer, and allow notifications when the browser asks.
+
 ## Update: Redesign batch 1 — storefront, cart and admin marketing (deployed 2026-12-09)
 
 - API: Worker version `6d538ad8-8415-467f-93e0-70bc541bc728`. Roll back to the previous version `e752aaa0-1e06-4308-bb22-2844c9c3edb3` with `npx wrangler rollback` in `worker/`.

@@ -40,6 +40,7 @@
         <span class="eta" id="hdrEta"><b>Fresh groceries</b></span>
         <span class="l2"><span id="addrL2">Anantapur</span><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
       </button>
+      <button class="icon-btn bell-btn" id="bellBtn" aria-label="Notifications" hidden><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.27 21a2 2 0 0 0 3.46 0M3.26 15.33A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.67C19.41 13.96 18 12.5 18 8A6 6 0 0 0 6 8c0 4.5-1.41 5.96-2.74 7.33" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="bell-badge" id="bellBadge" hidden>0</span></button>
       <button class="lang-btn" id="langBtn" aria-label="Switch language">తె</button>
     </div>
     <div class="search-box" role="search">
@@ -51,6 +52,7 @@
     </div>
   </header>
   <main id="view" aria-live="polite"></main>
+  <div class="live-bar" id="liveBar" role="region" aria-label="Your orders in progress" hidden></div>
   <button class="cart-bar" id="cartBar" hidden></button>
   <nav class="bnav" id="bnav" aria-label="Main">
     <span class="bnav-ind" aria-hidden="true"></span>

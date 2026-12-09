@@ -42,6 +42,27 @@
       ".read": false,
       ".write": false
     },
+    "staffTokens": {
+      "$uid": {
+        ".read": false,
+        ".write": "auth != null && auth.uid === $uid && (root.child('admins').child(auth.uid).val() === true || root.child('staff').child(auth.uid).child('active').val() === true)",
+        "$tokenId": {
+          ".validate": "$tokenId.length <= 64 && newData.hasChildren(['token', 'app', 'updatedAt'])",
+          "token": {
+            ".validate": "newData.isString() && newData.val().length >= 20 && newData.val().length <= 400"
+          },
+          "app": {
+            ".validate": "newData.val() === 'worker' || newData.val() === 'admin'"
+          },
+          "updatedAt": {
+            ".validate": "newData.isNumber()"
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      }
+    },
     "users": {
       ".read": "auth != null && (root.child('admins').child(auth.uid).val() === true || (root.child('staff').child(auth.uid).child('active').val() === true && (root.child('staff').child(auth.uid).child('roleKey').val() === 'admin' || root.child('staff').child(auth.uid).child('roleKey').val() === 'manager')))",
       "$uid": {
@@ -112,6 +133,17 @@
         },
         "recentSearches": {
           ".validate": "newData.isString() && newData.val().length <= 600"
+        },
+        "inbox": {
+          "$id": {
+            ".validate": "data.exists()",
+            "read": {
+              ".validate": "newData.isBoolean()"
+            },
+            "$other": {
+              ".validate": "newData.val() === data.val()"
+            }
+          }
         }
       }
     },

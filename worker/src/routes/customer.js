@@ -4,6 +4,7 @@ import { fail, cleanText, phone10, money, newId, humanOrderId, isSafeKey, requir
 import { variantsOf, dealFor, resolveLine, applyCoupon, normCode, bill, cleanTip } from '../lib/pricing.js';
 import { orderUpdate, loadOrder, restoreStock, CUSTOMER_CANCELLABLE, FINAL_STATUSES, poolEntry } from '../lib/orders.js';
 import { rateLimit } from '../lib/ratelimit.js';
+import { notifyNewOrder, pushToStaff } from '../lib/notify.js';
 
 export const DEFAULT_PINS = ['515001', '515002', '515003', '515004', '515005'];
 
@@ -94,6 +95,7 @@ export function customerRoutes(api) {
   api.post('/api/order/cancel-unconfirmed', cancelUnconfirmed);
   api.post('/api/cancel-order', cancelOrder);
   api.post('/api/order/delivery-code', viewDeliveryCode);
+  api.post('/api/order/rate', rateOrder);
   api.post('/api/account/delete', deleteAccount);
   api.post('/api/account/profile/sync', syncProfile);
   api.post('/api/record-offer-open', async (ctx) => {
@@ -207,11 +209,13 @@ async function createOrder(ctx) {
 
   // ---- Reserve tracked stock ----
   const reserved = [];
+  const lowNow = []; // stock that this order took down to the low-stock level
   try {
     for (const it of items.filter(i => i.stockTracked)) {
       const r = await ctx.db.transaction(`products/${it.id}/${it.stockPath}`, (q) => (typeof q === 'number' && q >= it.quantity ? q - it.quantity : undefined));
       if (!r.committed) fail(409, 'OUT_OF_STOCK', `${it.name} just went out of stock.`, { unavailable: [{ id: it.id, variantId: it.variantId || '', name: it.name, available: Math.max(0, Number(r.value) || 0) }] });
       reserved.push(it);
+      if (typeof r.value === 'number' && r.value <= ps.lowStockThreshold && r.value + it.quantity > ps.lowStockThreshold) lowNow.push({ id: it.id, name: it.name, size: it.variantLabel || '', left: r.value });
       if (r.value === 0 && it.stockPath === 'stockQty') await ctx.db.put(`products/${it.id}/inStock`, false);
     }
     if (coupon) await redeemCoupon(ctx, coupon.code, u.uid, couponRec);
@@ -244,7 +248,18 @@ async function createOrder(ctx) {
   if (coupon) paths[`couponRedemptions/${coupon.code}/${u.uid}/orders/${pushKey}`] = ctx.nowMs;
   await ctx.db.update(paths);
   await ctx.notifyCustomer(order, 'placed');
+  await ctx.later(() => notifyNewOrder(ctx, order));
+  if (lowNow.length) await ctx.later(() => lowStockAlert(ctx, lowNow));
   return json({ success: true, orderId: order.id, pushKey, total, subtotal, deliveryFee: amounts.deliveryFee, status: order.status, pendingConfirmation: false });
+}
+
+/** Alerts the admin panel (alert + push) when an order leaves only a few of a product. */
+async function lowStockAlert(ctx, lows) {
+  for (const l of lows) {
+    await ctx.alert('low_stock', `Low stock: ${l.name}${l.size ? ' (' + l.size + ')' : ''}, ${l.left} left.`, { productId: l.id, left: l.left });
+  }
+  const body = lows.map(l => `${l.name}${l.size ? ' ' + l.size : ''}: ${l.left} left`).join(', ').slice(0, 180);
+  await pushToStaff(ctx, { app: 'admin', perm: 'products.manage' }, { title: 'Low stock', body, tag: 'sri-sai-low-stock', url: './admin.html#products', type: 'low_stock' });
 }
 
 /** Parses [{id, variantId?, quantity}] into a Map of "id~variantId" -> quantity. */
@@ -423,6 +438,25 @@ async function cancelOrder(ctx) {
   if (legacyPaid) await ctx.alert('legacy_refund', `Order #${order.id} was prepaid online (legacy). Refund it manually from the payment dashboard.`, { orderKey: key, orderId: order.id });
   await ctx.notifyCustomer(order, 'cancelled');
   return json({ success: true, orderId: order.id });
+}
+
+/** 1–5 stars and an optional comment, once per delivered order (within 30 days). Low ratings alert the store. */
+async function rateOrder(ctx) {
+  const u = ctx.requireUser();
+  const key = requireKey(ctx.body.pushKey, 'order');
+  const stars = Number(ctx.body.stars);
+  if (!Number.isInteger(stars) || stars < 1 || stars > 5) fail(400, 'INVALID_RATING', 'Choose from 1 to 5 stars.');
+  const comment = cleanText(ctx.body.comment, 300);
+  await rateLimit(ctx, 'rate', u.uid, 20, 3600, 'Too many ratings. Please try again later.');
+  const order = await loadOrder(ctx, key);
+  if (order.uid !== u.uid) fail(403, 'FORBIDDEN', 'This is not your order.');
+  if (order.status !== 'delivered') fail(400, 'NOT_DELIVERED', 'You can rate an order after it is delivered.');
+  const deliveredMs = Number(order.deliveredAtMs) || Date.parse(order.deliveredAt) || 0;
+  if (deliveredMs && ctx.nowMs - deliveredMs > 30 * 86400000) fail(400, 'TOO_LATE', 'Ratings are open for 30 days after delivery.');
+  const rating = { stars, ...(comment ? { comment } : {}), at: ctx.nowMs, ...(order.deliveredByUid ? { workerUid: order.deliveredByUid } : {}) };
+  if (!(await ctx.db.createIfAbsent(`orders/${key}/rating`, rating))) fail(409, 'ALREADY_RATED', 'You have already rated this order. Thank you!');
+  if (stars <= 2) await ctx.alert('low_rating', `Order #${order.id} was rated ${stars}/5${comment ? ': ' + comment : ''}`, { orderKey: key, orderId: order.id, severity: 'high' });
+  return json({ success: true, rating });
 }
 
 async function viewDeliveryCode(ctx) {

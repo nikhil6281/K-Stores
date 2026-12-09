@@ -7,6 +7,7 @@ import { staffRoutes } from './routes/staff.js';
 import { adminRoutes } from './routes/admin.js';
 import { financeRoutes } from './routes/finance.js';
 import { runScheduled } from './routes/scheduled.js';
+import { notifyOrder } from './lib/notify.js';
 
 // ---------------- Roles & permissions ----------------
 export const ROLE_PERMS = {
@@ -125,8 +126,13 @@ function makeCtxBase(deps) {
       const id = newId('alrt');
       await deps.db.put(`alerts/${id}`, { type, message, at: ctx.nowMs, read: false, ...fields }).catch(() => {});
     },
+    /** Runs `fn` after the response is sent (Cloudflare waitUntil); awaited where that is not available (tests, dev). */
+    async later(fn) {
+      const p = Promise.resolve().then(fn).catch((e) => console.warn('[later]', e && e.message));
+      if (deps.waitUntil) deps.waitUntil(p); else await p;
+    },
     async notifyCustomer(order, status) {
-      try { await sendOrderPush(ctx, order, status); } catch (e) { console.warn('[push]', e.message); }
+      await ctx.later(() => notifyOrder(ctx, order, status));
     }
   };
   return ctx;
@@ -179,40 +185,3 @@ async function buildContext(request, url, deps, opts) {
   return ctx;
 }
 
-// ---------------- Customer push notifications ----------------
-const PUSH = {
-  en: {
-    placed: ['Order placed ✅', (o) => `We have received order #${o.id} (₹${o.total}). Pay by cash or UPI when it arrives.`],
-    accepted: ['Order accepted 👍', (o) => `Order #${o.id} has been accepted.`],
-    packing: ['Packing your order 🧺', (o) => `We are packing order #${o.id}.`],
-    packed: ['Order packed 📦', (o) => `Order #${o.id} is packed and ready.`],
-    out_for_delivery: ['On the way 🛵', (o) => `Order #${o.id} is out for delivery. You will receive a delivery code when our partner arrives.`],
-    arrived: ['Delivery partner arrived 🚪', (o) => `Order #${o.id}: share the delivery code sent to you only after receiving your items.`],
-    delivered: ['Delivered ✅', (o) => `Order #${o.id} delivered. Thank you for shopping with Sri Sai!`],
-    cancelled: ['Order cancelled', (o) => `Order #${o.id} was cancelled. No payment is due.`]
-  },
-  te: {
-    placed: ['ఆర్డర్ వచ్చింది ✅', (o) => `ఆర్డర్ #${o.id} (₹${o.total}) అందింది. డెలివరీ సమయంలో నగదు లేదా UPI ద్వారా చెల్లించండి.`],
-    accepted: ['ఆర్డర్ అంగీకరించబడింది 👍', (o) => `ఆర్డర్ #${o.id} అంగీకరించబడింది.`],
-    packing: ['ప్యాకింగ్ జరుగుతోంది 🧺', (o) => `ఆర్డర్ #${o.id} ప్యాక్ చేస్తున్నాము.`],
-    packed: ['ప్యాక్ అయింది 📦', (o) => `ఆర్డర్ #${o.id} సిద్ధంగా ఉంది.`],
-    out_for_delivery: ['డెలివరీకి బయలుదేరింది 🛵', (o) => `ఆర్డర్ #${o.id} డెలివరీకి బయలుదేరింది. మా భాగస్వామి వచ్చినప్పుడు మీకు డెలివరీ కోడ్ వస్తుంది.`],
-    arrived: ['డెలివరీ భాగస్వామి వచ్చారు 🚪', (o) => `ఆర్డర్ #${o.id}: సరుకులు అందిన తర్వాతే డెలివరీ కోడ్ చెప్పండి.`],
-    delivered: ['డెలివరీ అయింది ✅', (o) => `ఆర్డర్ #${o.id} డెలివరీ అయింది. ధన్యవాదాలు!`],
-    cancelled: ['ఆర్డర్ రద్దు', (o) => `ఆర్డర్ #${o.id} రద్దు చేయబడింది. ఎలాంటి చెల్లింపు అవసరం లేదు.`]
-  }
-};
-
-async function sendOrderPush(ctx, order, status) {
-  if (!order || !order.uid || !ctx.sendPush) return;
-  const user = await ctx.db.get(`users/${order.uid}`);
-  if (!user || (user.notificationPreferences && user.notificationPreferences.orderUpdates === false)) return;
-  const tokens = Object.values(user.fcmTokens || {}).map(v => (typeof v === 'string' ? v : v && v.token)).filter(Boolean);
-  if (!tokens.length) return;
-  const lang = (user.profile && user.profile.lang) === 'te' ? 'te' : 'en';
-  const m = PUSH[lang][status];
-  if (!m) return;
-  for (const t of tokens.slice(0, 5)) {
-    await ctx.sendPush(t, { title: m[0], body: m[1](order), url: `./?order=${encodeURIComponent(order.id)}#orders`, orderId: order.id, tag: `sri-sai-order-${order.id}`, type: 'order_status_update' }).catch(() => {});
-  }
-}

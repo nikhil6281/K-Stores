@@ -13,6 +13,8 @@ import { hydrateImages, setQty, openSizes, openProduct, toggleFav, toggleNotify,
 import { homeView, wishlistView, startHomeTimers } from './home.js';
 import { catsView, searchView, searchHome, filterAction, rememberSearch, rememberLater } from './browse.js';
 import { openCart, cartOpen, cartAction, onCartChanged, currentAddr, totals, C } from './cart.js';
+import { liveOrders, resetLive, renderLiveBar, liveVisible } from './livebar.js';
+import { watchInbox, renderBell, openInbox } from './inbox.js';
 
 /* ---------------- Lazy screens ---------------- */
 const lazy = {};
@@ -35,6 +37,7 @@ function renderHeader() {
   const addr = S.user && S.addresses.length ? (a || S.addresses.find(x => x.id === S.addrId) || S.addresses.find(x => x.isDefault) || S.addresses[0]) : null;
   $('#addrL2').textContent = addr ? `${tagName(addr.tag)} · ${addr.address}` : (S.user ? t('addAddress') : (window.APP_CONFIG?.city || 'Anantapur'));
   $('#addrBtn').setAttribute('aria-label', `${t('chooseAddress')}: ${$('#addrL2').textContent}`);
+  renderBell();
   $('#langBtn').textContent = S.lang === 'te' ? 'EN' : 'తె';
   $('#langBtn').setAttribute('aria-label', S.lang === 'te' ? 'Switch to English' : 'తెలుగులోకి మార్చండి');
   $('#searchInput').setAttribute('aria-label', t('searchLabel'));
@@ -55,7 +58,7 @@ function rotatePlaceholder() {
 function currentScreen() { return (S.query || S.searchFocus) ? 'search' : S.view; }
 function render() {
   document.documentElement.lang = S.lang;
-  renderHeader(); renderNav(); renderCartBar();
+  renderHeader(); renderNav(); renderCartBar(); renderLiveBar();
   const v = currentScreen();
   document.body.dataset.view = v;
   const el = $('#view');
@@ -170,6 +173,8 @@ let unsubs = [];
 function onUser(user) {
   unsubs.forEach(u => u()); unsubs = [];
   Object.assign(S, { user, authReady: true, profile: null, addresses: [], orders: [], ordersLoaded: false, offersOn: false, wishlist: {}, alerts: {} });
+  resetLive();
+  watchInbox(user?.uid);
   if (!user) { render(); return; }
   accountMod(); // signed in: the account screen and address picker will be needed
   syncProfile(user.displayName || '');
@@ -189,10 +194,12 @@ function onUser(user) {
     arr.sort((a, b) => orderMs(b) - orderMs(a));
     for (const o of arr) {
       const prev = seen.get(o._key);
-      if (prev && prev !== o.status) toast(`#${o.id}: ${STATUS_LABEL[S.lang][o.status] || o.status}`, o.status === 'cancelled' ? 'warn' : 'ok', 5000);
+      // The live bar (or the open tracking screen) already shows the new step; toast only when neither is on screen.
+      if (prev && prev !== o.status && !liveVisible() && ready('orders')?.trackingKey() !== o._key) toast(`#${o.id}: ${STATUS_LABEL[S.lang][o.status] || o.status}`, o.status === 'cancelled' ? 'warn' : 'ok', 5000);
       seen.set(o._key, o.status);
     }
     S.orders = arr; S.ordersLoaded = true;
+    liveOrders(arr);
     if (['home', 'orders'].includes(currentScreen())) render(); else renderNav();
     ready('orders')?.renderTracking();
     handleDeepLink();
@@ -244,9 +251,11 @@ document.addEventListener('click', (e) => {
   }
   if (filterAction(act, () => { render(); })) return;
   if (cartAction(act, el)) return;
-  if (['track', 'reorder', 'cancel-order', 'show-code', 'ofilter', 'omore'].includes(act)) {
+  if (['track', 'reorder', 'cancel-order', 'show-code', 'ofilter', 'omore', 'rate-star', 'rate-send'].includes(act)) {
     ordersMod().then((m) => {
       if (act === 'track') m.openTracking(key);
+      else if (act === 'rate-star') { haptic('light'); m.pickStars(el.dataset.v); }
+      else if (act === 'rate-send') m.sendRating(el, key);
       else if (act === 'reorder') m.reorder(key);
       else if (act === 'cancel-order') m.cancelOrder(key);
       else if (act === 'show-code') m.showDeliveryCode(el, key);
@@ -271,6 +280,7 @@ function init() {
   installTactile();
   watchNetwork({ offline: t('offline') });
   $('#langBtn').addEventListener('click', toggleLang);
+  $('#bellBtn').addEventListener('click', () => (S.user ? openInbox() : login()));
   $('#addrBtn').onclick = () => (S.user ? accountMod().then(m => (S.addresses.length ? m.pickAddress(() => app.onAddressChange()) : m.openAddressForm(null, () => app.onAddressChange()))) : login());
   $('#cartBar').onclick = openCart;
   $$('.bnav .nav-tab').forEach(b => b.onclick = () => { if (b.dataset.view === 'cart') { if (!cartOpen()) openCart(); renderNav(); } else { closeAllSheets(); setView(b.dataset.view); } });

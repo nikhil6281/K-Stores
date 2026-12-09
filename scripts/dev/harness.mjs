@@ -16,6 +16,9 @@ export function adminDb() {
   return createRtdb({ baseUrl: `http://${DB_HOST}`, getAuthHeader: async () => 'Bearer owner', extraQuery: `ns=${NS}` });
 }
 
+/** Pushes sent by the API in this process (newest last). */
+export const sentPushes = [];
+
 export function buildDevDeps({ env = {}, now } = {}) {
   return {
     env: { FIREBASE_PROJECT_ID: PROJECT, OTP_SEAL_KEY: 'dev-seal-key', ALLOW_DEV_ORIGINS: 'true', ...env },
@@ -31,7 +34,12 @@ export function buildDevDeps({ env = {}, now } = {}) {
         return { uid: c.sub, email: c.email || '', emailVerified: c.email_verified === true, phone: c.phone_number || '', signInProvider: c.firebase?.sign_in_provider || '' };
       } catch { return null; }
     },
-    async sendPush() { return { ok: true }; },
+    // Records every push for the tests; a token starting with "dead-" behaves like an uninstalled app.
+    async sendPush(token, payload) {
+      sentPushes.push({ token, ...payload });
+      if (sentPushes.length > 500) sentPushes.splice(0, 100);
+      return String(token).startsWith('dead-') ? { ok: false, status: 404 } : { ok: true, status: 200 };
+    },
     // Same account logic as production, against the Auth emulator.
     deleteAuthUser: (uid) => identity.deleteUser(uid),
     findUserByEmail: (email) => identity.findUserByEmail(email),

@@ -1,5 +1,5 @@
 // Order state machine and shared order helpers.
-import { fail, money, newId } from './util.js';
+import { fail, money, newId, phone10, cleanText } from './util.js';
 
 export const ACTIVE_STATUSES = ['placed', 'accepted', 'packing', 'packed', 'out_for_delivery'];
 export const CUSTOMER_CANCELLABLE = ['pending_confirmation', 'placed', 'accepted']; // not once packing has started
@@ -13,6 +13,25 @@ export const TRANSITIONS = {
   packed: ['out_for_delivery'],
   out_for_delivery: ['delivered', 'packed'] // 'packed' = returned to store after a failed attempt
 };
+
+/**
+ * The customer can call the worker handling the order only while it is being packed, is packed or is
+ * out for delivery (owner's decision). The worker's name and phone are copied from their staff record
+ * then, and removed from the order as soon as it leaves those steps or changes hands.
+ */
+export const CONTACT_STATUSES = ['packing', 'packed', 'out_for_delivery'];
+const handlerUid = (o) => (o.status === 'out_for_delivery' ? (o.deliveryBy?.uid || o.claimedByUid) : o.claimedByUid) || null;
+
+/** Adds workerContact to `fields` when the order will need it (call before orderUpdate). */
+export async function withContact(ctx, order, fields) {
+  const next = { ...order, ...fields };
+  const uid = CONTACT_STATUSES.includes(next.status) ? handlerUid(next) : null;
+  if (!uid || order.workerContact?.uid === uid) return fields;
+  const s = uid === ctx.actor?.uid && ctx.actor.staff ? ctx.actor.staff : await ctx.db.get(`staff/${uid}`);
+  const phone = phone10(s?.phone);
+  fields.workerContact = { uid, name: cleanText(s?.name, 60) || 'Delivery partner', ...(phone ? { phone } : {}) };
+  return fields;
+}
 
 export async function loadOrder(ctx, key) {
   const o = await ctx.db.get(`orders/${key}`);
@@ -78,6 +97,9 @@ export function orderUpdate(ctx, key, order, fields, event) {
       ...(typeof event === 'string' ? { event } : event)
     };
   }
+  // Worker contact: kept only for the worker handling a packing / packed / out-for-delivery order.
+  const want = CONTACT_STATUSES.includes(next.status) ? handlerUid(next) : null;
+  if (!want || next.workerContact?.uid !== want) paths[`orders/${key}/workerContact`] = null;
   const inPool = ['placed', 'accepted', 'packed'].includes(next.status) && !next.claimedByUid;
   paths[`orderPool/${key}`] = inPool ? poolEntry(next, key) : null;
   return paths;

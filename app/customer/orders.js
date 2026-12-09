@@ -4,6 +4,7 @@ import { icon } from '../shared/icons.js';
 import { emptyState, skel } from '../shared/ui.js';
 import { S, t, app, waLink, ACTIVE, CANCELLABLE, cartKey, lineInfo, saveCart } from './state.js';
 import { productVisual, hydrateImages, refreshProduct } from './product.js';
+import { STEP_PCT, STEP_ICON, minutesLeft, stepTitle, etaText } from './livebar.js';
 
 const DONE = ['delivered'];
 const ENDED = ['cancelled', 'expired'];
@@ -49,14 +50,81 @@ function orderCard(o) {
 }
 
 /* ---------------- Tracking ---------------- */
-let trackSheet = null;
+let trackSheet = null, etaTimer = null;
+const rate = { key: null, stars: 0 };
 export function openTracking(key) {
   if (trackSheet) trackSheet.close();
-  trackSheet = sheet({ title: t('track'), wide: true, body: '<div id="trk"></div>', onClose: () => { trackSheet = null; } });
+  trackSheet = sheet({ title: t('track'), wide: true, body: '<div id="trk"></div>', onClose: () => { trackSheet = null; clearInterval(etaTimer); etaTimer = null; } });
   trackSheet.key = key;
   renderTracking();
+  // ETA countdown: the minutes tick down while the sheet is open.
+  clearInterval(etaTimer);
+  etaTimer = setInterval(() => {
+    const o = trackSheet && S.orders.find(x => x._key === trackSheet.key);
+    const el = document.querySelector('#trkEta');
+    if (o && el) { el.innerHTML = etaHtml(o); const sub = document.querySelector('#trkEtaSub'); if (sub) sub.textContent = etaSub(o); }
+  }, 15000);
+}
+function etaHtml(o) {
+  const left = minutesLeft(o);
+  if (left === null) return '';
+  return left > 0 ? `<span class="tiny">${esc(t('arrivingIn'))}</span><b class="num">${esc(t('minsShort', left))}</b>` : `<b class="soon">${esc(t('lbSoon'))}</b>`;
+}
+/** The line under the status: how the estimate works, or what is happening when there is no countdown. */
+function etaSub(o) {
+  const left = minutesLeft(o);
+  if (left === null || (o.status === 'out_for_delivery' && o.arrivedAt)) return etaText(o);
+  return left > 0 ? t('etaNote') : t('etaLate');
+}
+const deliveredMs = (o) => Number(o.deliveredAtMs) || Date.parse(o.deliveredAt) || Number(o.timeline?.delivered) || 0;
+const stars = (n, size = 18) => [1, 2, 3, 4, 5].map(i => `<span class="${i <= n ? 'on' : ''}">${icon('star', { size })}</span>`).join('');
+
+/** Who has the order now, with a call button while it is being packed or delivered. */
+function workerCard(o) {
+  const st = o.status;
+  if (!['packing', 'packed', 'out_for_delivery'].includes(st)) return '';
+  const wc = o.workerContact || {};
+  const name = wc.name || (st === 'out_for_delivery' ? o.deliveryBy?.name : '') || o.claimedBy?.name;
+  if (!name) return '';
+  const phone = String(wc.phone || '').replace(/\D/g, '').slice(-10);
+  return `<div class="card wc-card"><span class="wc-av" aria-hidden="true">${esc(name.trim().charAt(0).toUpperCase() || '?')}</span>
+    <div class="grow"><div class="strong">${esc(t('wc_' + st, name))}</div><div class="tiny muted">${esc(t('storeStaff'))}</div></div>
+    ${phone.length === 10 ? `<a class="btn btn-soft wc-call" href="tel:+91${phone}" aria-label="${esc(t('callN', name))}">${icon('phone', { size: 18 })}<span>${esc(t('call'))}</span></a>` : ''}</div>`;
+}
+
+/** Stars and an optional comment once the order is delivered; the saved rating afterwards. */
+function ratingCard(o) {
+  if (o.status !== 'delivered') return '';
+  if (o.rating) {
+    return `<div class="card rate-card done"><div class="card-title">${esc(t('yourRating'))}</div><div class="stars" role="img" aria-label="${esc(t('starN', o.rating.stars))}">${stars(o.rating.stars, 22)}</div>${o.rating.comment ? `<p class="small muted mt-s">${esc(o.rating.comment)}</p>` : ''}</div>`;
+  }
+  const d = deliveredMs(o);
+  if (d && Date.now() - d > 30 * 86400000) return '';
+  if (rate.key !== o._key) { rate.key = o._key; rate.stars = 0; }
+  return `<div class="card rate-card"><div class="card-title">${esc(t('rateTitle'))}</div><p class="small muted">${esc(t('rateSub'))}</p>
+    <div class="stars pick" role="radiogroup" aria-label="${esc(t('rateTitle'))}">${[1, 2, 3, 4, 5].map(i => `<button type="button" role="radio" aria-checked="${i === rate.stars}" aria-label="${esc(t('starN', i))}" class="${i <= rate.stars ? 'on' : ''}" data-act="rate-star" data-v="${i}">${icon('star', { size: 30 })}</button>`).join('')}</div>
+    <label class="field mt"><span class="sr-only">${esc(t('rateCommentPh'))}</span><textarea id="rateCmt" rows="2" maxlength="300" placeholder="${esc(t('rateCommentPh'))}"></textarea></label>
+    <button class="btn btn-primary btn-block" data-act="rate-send" data-key="${esc(o._key)}">${esc(t('rateSend'))}</button></div>`;
+}
+export function pickStars(n) {
+  rate.stars = Math.max(1, Math.min(5, Number(n) || 0));
+  document.querySelectorAll('.rate-card .stars.pick button').forEach((b) => { const i = Number(b.dataset.v); b.classList.toggle('on', i <= rate.stars); b.setAttribute('aria-checked', String(i === rate.stars)); });
+}
+export async function sendRating(btn, key) {
+  if (!rate.stars || rate.key !== key) { toast(t('rateNeedStars'), 'warn'); return; }
+  const comment = (document.querySelector('#rateCmt')?.value || '').trim().slice(0, 300);
+  await busy(btn, async () => {
+    try {
+      const r = await api('/api/order/rate', { body: { pushKey: key, stars: rate.stars, ...(comment ? { comment } : {}) } });
+      const o = S.orders.find(x => x._key === key);
+      if (o && !o.rating) o.rating = r.rating; // the order listener brings the same value moments later
+      toast(t('rateThanks'), 'ok');
+      renderTracking();
+    } catch (e) { toast(e.message, 'error', 5000); }
+  });
 }
 export function closeTracking() { if (trackSheet) trackSheet.close(); }
+export const trackingKey = () => trackSheet?.key || null;
 export function renderTracking() {
   if (!trackSheet) return;
   const el = trackSheet.body.querySelector('#trk');
@@ -73,8 +141,18 @@ export function renderTracking() {
     : `<div class="steps">${STATUS_STEPS.map((s, i) => `<div class="step ${i < curIdx || st === 'delivered' ? 'done' : i === curIdx ? 'now' : ''}"><div class="dot">${icon('check', { size: 14, stroke: 3 })}</div><div><div class="lbl">${esc(label(s))}</div>${tl[s] ? `<div class="sub num">${esc(fmtDateTime(tl[s]))}</div>` : ''}</div></div>`).join('')}</div>`;
   const paid = o.paymentCollection;
   const payTxt = paid ? (paid.method === 'upi' ? t('paidUpi') : paid.method === 'cash' ? t('paidCash') : 'Cash + UPI') : `${t('cod')}${o.payPref ? ` · ${t(o.payPref === 'upi' ? 'payUpi' : 'payCash')}` : ''}`;
-  el.innerHTML = `<div class="row between"><div><div class="strong num">#${esc(o.id)}</div><div class="tiny muted num">${esc(fmtDateTime(orderMs(o)))}</div></div>${statusBadge(st)}</div>
-    <div class="card mt">${stepsHtml}${o.claimedBy?.name && ['packing', 'packed', 'out_for_delivery'].includes(st) ? `<div class="small mt">${icon('bike', { size: 16 })} ${esc(o.claimedBy.name)}</div>` : ''}${o.customer?.scheduledSlot && !['delivered', 'cancelled'].includes(st) ? `<div class="small mt muted">${esc(t('scheduled'))}: ${esc(o.customer.scheduledSlot)}</div>` : ''}</div>
+  const draft = el.querySelector('#rateCmt')?.value || '';
+  const live = ACTIVE.includes(st);
+  el.innerHTML = `<div class="trk-hero ${st === 'delivered' ? 'is-done' : ENDED.includes(st) ? 'is-end' : ''}">
+      <div class="trk-top"><span class="lb-ic s-${esc(st)}${live ? ' live' : ''}" aria-hidden="true">${icon(STEP_ICON[st] || 'package', { size: 22, stroke: 2.2 })}</span>
+        <div class="grow"><h2 class="trk-title">${esc(stepTitle(o))}</h2>${live ? `<div class="trk-sub small" id="trkEtaSub">${esc(etaSub(o))}</div>` : ''}</div>
+        <div class="trk-eta" id="trkEta" aria-live="polite">${live ? etaHtml(o) : statusBadge(st)}</div></div>
+      <div class="lb-prog trk-prog" aria-hidden="true"><i style="width:${STEP_PCT[st] || 10}%"></i></div>
+      <div class="trk-meta tiny muted num"><span>#${esc(o.id)}</span><span>${esc(fmtDateTime(orderMs(o)))}</span></div>
+    </div>
+    ${workerCard(o)}
+    <div class="card mt">${stepsHtml}${o.customer?.scheduledSlot && !['delivered', 'cancelled'].includes(st) ? `<div class="small mt muted">${esc(t('scheduled'))}: ${esc(o.customer.scheduledSlot)}</div>` : ''}</div>
+    ${ratingCard(o)}
     ${st === 'out_for_delivery' ? `<div class="card code-card"><div class="card-title">${icon('lock', { size: 18 })} ${esc(t('deliveryCode'))}</div><p class="small muted">${esc(t('deliveryCodeNote'))}</p><div id="codeBox" class="mt"></div><button class="btn btn-accent btn-block mt" data-act="show-code" data-key="${esc(o._key)}">${esc(t('deliveryCodeShow'))}</button></div>` : ''}
     ${Object.keys(unav).length ? `<div class="notice notice-warn">${esc(t('itemsUnavailableAtPacking'))}</div>` : ''}
     <div class="card"><div class="card-title">${its.length} ${esc(its.length === 1 ? t('item') : t('items'))}</div>
@@ -94,6 +172,8 @@ export function renderTracking() {
       ${['delivered', 'cancelled', 'expired'].includes(st) ? `<button class="btn btn-soft btn-block" data-act="reorder" data-key="${esc(o._key)}">${icon('repeat', { size: 16 })}<span>${esc(t('reorder'))}</span></button>` : ''}
       <a class="btn btn-ghost btn-block" target="_blank" rel="noopener" href="${esc(waLink(`Hi Sri Sai, I need help with order #${o.id}`))}">${icon('chat', { size: 16 })}<span>${esc(t('help'))}</span></a>
     </div>`;
+  const cmt = el.querySelector('#rateCmt');
+  if (cmt && draft) cmt.value = draft;
   hydrateImages(el);
 }
 export async function showDeliveryCode(btn, key) {

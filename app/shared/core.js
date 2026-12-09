@@ -67,6 +67,8 @@ export function h(html) {
 let toastHost;
 export function toast(msg, type = 'info', ms = 3200) {
   if (!toastHost || !toastHost.isConnected) { toastHost = h('<div class="toast-host" role="status" aria-live="polite"></div>'); document.body.appendChild(toastHost); }
+  if ([...toastHost.children].some(c => c.textContent === String(msg) && c.classList.contains('show'))) return; // same message already showing
+  while (toastHost.children.length >= 3) toastHost.firstElementChild.remove();
   const el = h(`<div class="toast toast-${type}">${esc(msg)}</div>`);
   toastHost.appendChild(el);
   requestAnimationFrame(() => el.classList.add('show'));

@@ -6,7 +6,9 @@ import { startAt } from 'firebase/database';
 import { api, $, $$, esc, rupees, h, toast, sheet, confirmDialog, busy, watchNetwork, debounce, istToday, fmtDateTime, timeAgo, itemsOf, orderMs, STATUS_LABEL, downloadBlob } from '../shared/core.js';
 import { staffSession } from '../shared/staff-login.js';
 import { installTactile } from '../shared/tactile.js';
-import { initTheme, themeButton } from '../shared/ui.js';
+import { initTheme, themeButton, chime } from '../shared/ui.js';
+import { icon } from '../shared/icons.js';
+import { staffPushState, enableStaffPush, disableStaffPush, refreshStaffPush } from '../shared/staff-push.js';
 import { marketingView } from './marketing.js';
 initTheme();
 
@@ -34,7 +36,7 @@ async function start() {
   installTactile();
   // Only roles with at least one back-office section (owner, admin, manager, cashier) may use this portal;
   // anyone else is signed out by staffSession and told "Unauthorized access".
-  const { staff } = await staffSession({
+  const { user, staff } = await staffSession({
     title: 'Sri Sai Admin', subtitle: 'Store management', portalName: 'admin portal',
     allow: (s) => { A.me = s; return NAV.some(n => n[3]()); },
     otherPortal: { href: 'worker.html', label: 'Open staff portal' }
@@ -43,17 +45,40 @@ async function start() {
   document.body.innerHTML = `<div class="a-shell"><aside class="a-side" id="aSide"><div class="a-brand"><img src="./assets/logo/app-icon-192.png" alt=""><div><b>Sri Sai Admin</b><span>${esc(staff.name)} · ${esc(staff.roleLabel)}</span></div></div>
     ${NAV.filter(n => n[3]()).map(([k, i, l]) => `<button class="a-nav" data-nav="${k}"><span>${i}</span>${esc(l)}<span class="cnt" data-cnt="${k}" hidden></span></button>`).join('')}
     <div class="foot"><a href="worker.html" style="color:#cfe">Staff portal ›</a><br><button class="a-nav" id="aOut" style="padding:8px 0">↪ Sign out</button></div></aside>
-    <div class="a-main"><div class="a-top"><button class="icon-btn a-menu-btn" id="aMenu" aria-label="Menu">☰</button><h1 id="aTitle"></h1><span class="small muted" id="aClock"></span>${themeButton()}</div><div class="a-body" id="aBody"></div></div></div>`;
+    <div class="a-main"><div class="a-top"><button class="icon-btn a-menu-btn" id="aMenu" aria-label="Menu">☰</button><h1 id="aTitle"></h1><span class="small muted" id="aClock"></span><button class="icon-btn alerts-btn" id="aAlerts"></button>${themeButton()}</div><div class="a-body" id="aBody"></div></div></div>`;
   watchNetwork({ offline: 'You are offline. Data shown may be out of date and changes will fail.' });
   $$('[data-nav]').forEach(b => b.onclick = () => { go(b.dataset.nav); $('#aSide').classList.remove('open'); });
   $('#aMenu').onclick = () => $('#aSide').classList.toggle('open');
   $('#aOut').onclick = async () => { await signOut(auth); location.reload(); };
+  A.uid = user.uid;
+  renderAlertsBtn();
+  $('#aAlerts').onclick = (e) => busy(e.currentTarget, async () => {
+    const was = staffPushState('admin');
+    if (was === 'blocked') { toast('Notifications are blocked for this site. Allow them in the browser settings, then try again.', 'warn', 6000); return; }
+    if (was === 'unsupported') { toast('Phone alerts are not available in this browser.', 'warn'); return; }
+    try {
+      const st = was === 'on' ? await disableStaffPush(A.uid, 'admin') : await enableStaffPush(A.uid, 'admin');
+      toast(st === 'on' ? 'Order alerts are on for this device.' : st === 'blocked' ? 'Notifications were blocked.' : st === 'unsupported' ? 'Phone alerts are not available here.' : 'Order alerts are off for this device.', st === 'on' ? 'ok' : 'info');
+    } catch (err) { toast(err.message, 'error'); }
+    renderAlertsBtn();
+  });
+  refreshStaffPush(A.uid, 'admin');
   subscribe();
   const first = (location.hash.slice(1) && NAV.find(n => n[0] === location.hash.slice(1) && n[3]())) ? location.hash.slice(1) : NAV.find(n => n[3]())[0];
   go(first);
   setInterval(() => { $('#aClock').textContent = new Date().toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' }) + ' IST'; }, 15000);
 }
 
+function renderAlertsBtn() {
+  const b = $('#aAlerts'); if (!b) return;
+  const st = staffPushState('admin');
+  b.hidden = st === 'unsupported';
+  b.classList.toggle('on', st === 'on');
+  b.innerHTML = icon(st === 'on' ? 'bellRing' : 'bell');
+  const lbl = st === 'on' ? 'Order alerts on (tap to turn off)' : st === 'blocked' ? 'Order alerts blocked in this browser' : 'Turn on order alerts';
+  b.setAttribute('aria-label', lbl); b.title = lbl;
+}
+const bootAt = Date.now();
 function subscribe() {
   onValue(ref(db, 'settings'), s => { A.settings = s.val() || {}; if (A.view === 'settings' && !document.querySelector('#setForm')) render(); });
   onValue(ref(db, 'categories'), s => { A.categories = s.val() || {}; });
@@ -77,8 +102,14 @@ function loadHistory() {
   historyUnsub.fn = onValue(query(ref(db, 'orders'), orderByChild('createdAt'), startAt(since)), (s) => mergeOrders(s.val(), (o) => String(o.createdAt || '') >= since && !ACTIVE.includes(o.status)), (e) => toast(e.message, 'error'));
 }
 function mergeOrders(val, belongs) {
-  const seen = new Set();
-  for (const [k, o] of Object.entries(val || {})) { if (!o) continue; A.orders.set(k, { ...o, _key: k }); seen.add(k); }
+  const seen = new Set(), fresh = [];
+  for (const [k, o] of Object.entries(val || {})) {
+    if (!o) continue;
+    // A new order arriving while the panel is open (not the ones loaded at start): sound + vibration.
+    if (!A.orders.has(k) && ['placed', 'pending_confirmation'].includes(o.status) && Date.now() - bootAt > 5000 && orderMs(o) > bootAt - 120000) fresh.push(o);
+    A.orders.set(k, { ...o, _key: k }); seen.add(k);
+  }
+  if (fresh.length && can('orders.manage')) { chime(); toast(fresh.length === 1 ? `New order #${fresh[0].id} · ${rupees(fresh[0].amountDue ?? fresh[0].total)}` : `${fresh.length} new orders`, 'warn', 6000); }
   // An order that left this status bucket may now be outside every listener (e.g. delivered, older
   // than the history window): fetch it once so the list never shows a stale status.
   for (const [k, o] of A.orders) {

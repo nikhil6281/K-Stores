@@ -3,10 +3,11 @@ import '../shared/base.css';
 import './worker.css';
 import qrcode from 'qrcode-generator';
 import { auth, db, signOut, ref, onValue, query, orderByChild, equalTo, limitToLast } from '../shared/firebase.js';
-import { api, $, $$, esc, rupees, h, toast, sheet, confirmDialog, busy, watchNetwork, istToday, fmtTime, fmtDateTime, timeAgo, itemsOf, STATUS_LABEL } from '../shared/core.js';
+import { api, $, $$, esc, rupees, h, toast, sheet, confirmDialog, busy, watchNetwork, istToday, fmtTime, fmtDateTime, timeAgo, itemsOf, STATUS_LABEL, closeTopSheet } from '../shared/core.js';
 import { staffSession } from '../shared/staff-login.js';
 import { haptic, btnSuccess, installTactile } from '../shared/tactile.js';
-import { initTheme, themeButton } from '../shared/ui.js';
+import { initTheme, themeButton, chime } from '../shared/ui.js';
+import { staffPushState, enableStaffPush, disableStaffPush, refreshStaffPush } from '../shared/staff-push.js';
 initTheme();
 
 const L = {
@@ -49,7 +50,17 @@ const L = {
     packedHandoff: 'ప్యాక్ అయింది. ఇప్పుడు డెలివరీ వ్యక్తి కోసం పూల్‌లో ఉంది.', newOrderAlert: 'కొత్త ఆర్డర్ వచ్చింది!', scheduled: 'షెడ్యూల్', handovers: 'అప్పగింతలు', confirmed: 'నిర్ధారించబడింది', requested: 'వేచి ఉంది', rejected: 'తిరస్కరించబడింది'
   }
 };
-const W = { lang: localStorage.getItem('ss_wlang') || 'en', staff: null, uid: null, tab: 'mine', pool: [], mine: [], msgs: [], settings: {}, shift: null, summary: null, date: istToday(), detail: null, delivery: {} };
+Object.assign(L.en, {
+  alertsOn: 'Order alerts are on', alertsOff: 'Turn on order alerts', alertsBlocked: 'Alerts are blocked in this browser. Allow notifications for this site in the browser settings.',
+  alertsHint: 'Get a phone alert for new and assigned orders, even when this app is closed.', alertsUnsupported: 'Alerts are not available in this browser.', alertsTurnOff: 'Turn off order alerts',
+  assignedToYou: (id) => `Order #${id} was assigned to you`
+});
+Object.assign(L.te, {
+  alertsOn: 'ఆర్డర్ అలర్ట్స్ ఆన్‌లో ఉన్నాయి', alertsOff: 'ఆర్డర్ అలర్ట్స్ ఆన్ చేయండి', alertsBlocked: 'ఈ బ్రౌజర్‌లో అలర్ట్స్ బ్లాక్ అయ్యాయి. బ్రౌజర్ సెట్టింగ్స్‌లో ఈ సైట్‌కు నోటిఫికేషన్లు అనుమతించండి.',
+  alertsHint: 'యాప్ మూసి ఉన్నా కొత్త, మీకు ఇచ్చిన ఆర్డర్లకు ఫోన్ అలర్ట్ వస్తుంది.', alertsUnsupported: 'ఈ బ్రౌజర్‌లో అలర్ట్స్ అందుబాటులో లేవు.', alertsTurnOff: 'ఆర్డర్ అలర్ట్స్ ఆఫ్ చేయండి',
+  assignedToYou: (id) => `ఆర్డర్ #${id} మీకు ఇవ్వబడింది`
+});
+const W = { claiming: new Set(), lang: localStorage.getItem('ss_wlang') || 'en', staff: null, uid: null, tab: 'mine', pool: [], mine: [], msgs: [], settings: {}, shift: null, summary: null, date: istToday(), detail: null, delivery: {} };
 const t = (k, ...a) => { const v = L[W.lang][k] ?? L.en[k]; return typeof v === 'function' ? v(...a) : v; };
 const canDeliver = () => (W.staff.permissions || []).some(p => p === '*' || p === 'staff.deliver');
 const statusTxt = (s) => STATUS_LABEL[W.lang][s] || s;
@@ -65,6 +76,7 @@ async function start() {
   });
   W.staff = staff; W.uid = user.uid;
   mountShell();
+  refreshStaffPush(W.uid, 'worker');
   onValue(ref(db, `staff/${W.uid}/shift`), (s) => { W.shift = s.val(); renderHead(); });
   onValue(ref(db, 'settings'), (s) => { W.settings = s.val() || {}; });
   let firstPool = true; const seenPool = new Set();
@@ -77,8 +89,15 @@ async function start() {
     firstPool = false;
     renderNavCounts(); if (W.tab === 'pool') renderTab();
   }, (e) => toast(e.message, 'error'));
+  let firstMine = true; const seenMine = new Set();
   onValue(query(ref(db, 'orders'), orderByChild('claimedByUid'), equalTo(W.uid)), (s) => {
     W.mine = Object.entries(s.val() || {}).map(([k, v]) => ({ ...v, _key: k })).filter(o => ['accepted', 'packing', 'packed', 'out_for_delivery', 'placed'].includes(o.status)).sort((a, b) => (a.createdAtMs || 0) - (b.createdAtMs || 0));
+    // The store assigned an order to this worker (orders they claim themselves are not announced).
+    for (const o of W.mine) {
+      if (!firstMine && !seenMine.has(o._key) && !W.claiming.has(o._key)) { toast(t('assignedToYou', o.id), 'warn', 6000); chime(); }
+      seenMine.add(o._key);
+    }
+    firstMine = false;
     renderNavCounts(); if (W.tab === 'mine') renderTab();
     if (W.detail) renderDetail();
   });
@@ -102,7 +121,8 @@ function mountShell() {
     try { await api('/api/staff/shift', { body: { status: go ? 'online' : 'offline' } }); toast(go ? t('online') : t('offline'), 'ok'); } catch (err) { toast(err.message, 'error'); }
   });
   $('#wMenu').onclick = () => {
-    const s = sheet({ title: W.staff.name, body: `<div class="col gap">${W.staff.permissions.includes('*') || W.staff.permissions.some(p => p.startsWith('orders.') || p.startsWith('finance.')) ? `<a class="btn btn-ghost btn-block" href="admin.html">${esc(t('adminLink'))}</a>` : ''}<button class="btn btn-danger-ghost btn-block" id="wOut">${esc(t('logout'))}</button></div>` });
+    const ps = staffPushState('worker');
+    const s = sheet({ title: W.staff.name, body: `<div class="col gap">${ps === 'unsupported' ? '' : ps === 'blocked' ? `<p class="small muted">${esc(t('alertsBlocked'))}</p>` : `<button class="btn btn-ghost btn-block" data-alerts="${ps === 'on' ? 'off' : 'on'}">🔔 ${esc(ps === 'on' ? t('alertsTurnOff') : t('alertsOff'))}</button>`}${W.staff.permissions.includes('*') || W.staff.permissions.some(p => p.startsWith('orders.') || p.startsWith('finance.')) ? `<a class="btn btn-ghost btn-block" href="admin.html">${esc(t('adminLink'))}</a>` : ''}<button class="btn btn-danger-ghost btn-block" id="wOut">${esc(t('logout'))}</button></div>` });
     s.body.querySelector('#wOut').onclick = async () => { if (W.shift?.status === 'online') await api('/api/staff/shift', { body: { status: 'offline' } }).catch(() => {}); await signOut(auth); location.reload(); };
   };
   renderHead();
@@ -131,15 +151,27 @@ function renderTab() {
   else if (W.tab === 'msgs') { v.innerHTML = msgsView(); localStorage.setItem('ss_wmsg', String(Date.now())); renderNavCounts(); }
   else { v.innerHTML = '<div class="skel" style="height:200px"></div>'; loadSummary(); }
 }
+async function alertsAction(btn) {
+  const what = btn.dataset.alerts;
+  if (what === 'skip') { localStorage.setItem('ss_spush_skip', '1'); renderTab(); return; }
+  await busy(btn, async () => {
+    try {
+      const st = what === 'off' ? await disableStaffPush(W.uid, 'worker') : await enableStaffPush(W.uid, 'worker');
+      toast(st === 'on' ? t('alertsOn') : st === 'blocked' ? t('alertsBlocked') : st === 'unsupported' ? t('alertsUnsupported') : (W.lang === 'te' ? 'ఆఫ్' : 'Alerts off'), st === 'on' ? 'ok' : 'info', 5000);
+    } catch (e) { toast(e.message, 'error'); }
+  });
+  if (btn.closest('.sheet')) closeTopSheet();
+  renderTab();
+}
 function alertNew() {
   toast(t('newOrderAlert'), 'warn', 5000);
-  try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch { /* ignore */ }
-  try { const a = new AudioContext(); const o = a.createOscillator(); o.frequency.value = 880; o.connect(a.destination); o.start(); setTimeout(() => { o.stop(); a.close(); }, 350); } catch { /* ignore */ }
+  chime();
 }
 
 // ---------- Pool & my orders ----------
 function poolView() {
-  const head = W.shift?.status !== 'online' ? `<div class="notice notice-warn mb">${esc(t('goOnline'))}</div>` : '';
+  const head = (W.shift?.status !== 'online' ? `<div class="notice notice-warn mb">${esc(t('goOnline'))}</div>` : '')
+    + (staffPushState('worker') === 'off' && !localStorage.getItem('ss_spush_skip') ? `<div class="notice notice-info mb alerts-ask"><div>${esc(t('alertsHint'))}</div><div class="row gap-s mt-s"><button class="btn btn-primary btn-sm" data-alerts="on">${esc(t('alertsOff'))}</button><button class="btn btn-ghost btn-sm" data-alerts="skip">✕</button></div></div>` : '');
   if (!W.pool.length) return head + `<div class="empty"><div class="em">🕊️</div><p>${esc(t('noPool'))}</p></div>`;
   return head + W.pool.map(o => `<div class="oc"><div class="top"><div><div class="id">#${esc(o.id)}</div><div class="meta">${o.itemCount || 0} ${esc(t('items'))} · ${esc(timeAgo(o.createdAtMs, W.lang))}${o.area ? ' · 📍 ' + esc(o.area) : ''}</div>${o.scheduledSlot ? `<div class="meta">🕒 ${esc(t('scheduled'))}: ${esc(o.scheduledSlot)}</div>` : ''}${o.packedBy ? `<div class="meta">📦 ${esc(o.packedBy)}</div>` : ''}</div><div class="col" style="align-items:flex-end"><div class="amt">${rupees(o.total)}</div><span class="badge ${o.status === 'packed' ? 'b-orange' : 'b-blue'}">${esc(statusTxt(o.status))}</span></div></div>
     <div class="acts"><button class="btn btn-primary btn-lg full" data-claim="${esc(o.key)}" ${W.shift?.status !== 'online' ? 'disabled' : ''}>${esc(t('claim'))}</button></div></div>`).join('');
@@ -153,7 +185,10 @@ function mineView() {
   }).join('');
 }
 document.addEventListener('click', (e) => {
+  const al = e.target.closest('[data-alerts]');
+  if (al) { alertsAction(al); return; }
   const c = e.target.closest('[data-claim]');
+  if (c) W.claiming.add(c.dataset.claim);
   if (c) busy(c, async () => { try { await api('/api/staff/claim-order', { body: { pushKey: c.dataset.claim } }); toast(W.lang === 'te' ? 'ఆర్డర్ మీకు కేటాయించబడింది' : 'Order is now yours', 'ok'); setTab('mine'); openDetail(c.dataset.claim); } catch (err) { toast(err.message, 'error', 5000); } });
   const o = e.target.closest('[data-open]');
   if (o) openDetail(o.dataset.open);

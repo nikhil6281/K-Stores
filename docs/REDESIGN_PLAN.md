@@ -32,13 +32,14 @@ Each phase ends with tests (API, rules, browser), screenshots at 360 px and desk
 |---|---|---|
 | `products/{id}/variants` | Optional list `{id, label, price, mrp, stockQty?}` (for example 250 g / 500 g / 1 kg) | None: a product without variants is one unit, as today |
 | `orders/{key}/id` (new orders) | `SS-20261209-0042` from a daily counter (`counters/orders/{yyyymmdd}`, transaction) | Old orders keep their current `id`; nothing is rewritten |
-| `orders/{key}` | `variantId`/`variantLabel` per item, `couponCode`, `discount`, `handlingFee`, `tip`, `instructions`, `assignedWorker {name}`, `rating` | New fields only |
+| `orders/{key}` | `variantId`/`variantLabel` per item, `couponCode`, `discount`, `handlingFee`, `tip`, `instructions`, `workerContact {uid, name, phone}` (only while packing, packed or out for delivery; removed when the order ends), `rating {stars, comment, at, workerUid}` (written once by the API), `unclaimedAlert` | New fields only |
 | `coupons/{code}` | Admin-managed: type, value, min order, max discount, expiry, active, per-user limit | New |
 | `couponRedemptions/{code}/{uid}` | Written by the API in the same update as the order | New |
 | `banners/{id}`, `deals/{id}` | Admin-managed home content | New |
-| `users/{uid}/wishlist`, `users/{uid}/inbox`, `users/{uid}/recentSearches` | Customer-owned | New |
+| `users/{uid}/wishlist`, `users/{uid}/recentSearches` | Customer-owned | New |
+| `users/{uid}/inbox/{id}` | `{title, body, type, url, at, read, orderId?}` written by the API (newest 50 kept); the customer can only mark messages read or delete them | New |
 | `stockAlerts/{productId}/{uid}` | "Notify me" requests, written by the API | New |
-| `staff/{uid}/fcmTokens` | Staff push tokens | New |
+| `staffTokens/{uid}/{hash}` | Staff push devices `{token, app: worker\|admin, updatedAt}`; written by the signed-in active staff member, read only by the API | New |
 | `settings` | `etaMinutes`, `handlingFee`, `tipOptions`, `lowStockThreshold`, `supportPhone` | Defaults used when missing |
 
 ## Files

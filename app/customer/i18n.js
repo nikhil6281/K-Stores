@@ -135,3 +135,33 @@ Object.assign(STR.te, {
   pushUnsupported: 'ఈ పరికరంలో నోటిఫికేషన్లు లేవు', pushOn: 'నోటిఫికేషన్లు ఆన్ అయ్యాయి', pushOff: 'నోటిఫికేషన్లు ఆఫ్', pushFail: 'నోటిఫికేషన్లు ఆన్ చేయలేకపోయాము',
   pushAskT: 'ఆర్డర్ అప్‌డేట్స్ పొందండి', pushAskShort: 'ప్యాక్ అయింది, బయలుదేరింది, డెలివరీ అయింది.', pushAskP: 'మీ ఆర్డర్ ప్యాక్ అయినప్పుడు, బయలుదేరినప్పుడు, డెలివరీ అయినప్పుడు తెలియజేస్తాం. మీరు ఆఫర్లు ఆన్ చేస్తేనే ఇతరవి.', notNow: 'ఇప్పుడు వద్దు', turnOn: 'ఆన్ చేయి'
 });
+
+// Live order bar, tracking and notifications inbox (2026-12, batch 2).
+Object.assign(STR.en, {
+  lb_pending_confirmation: 'Waiting for confirmation', lb_placed: 'Order placed', lb_accepted: 'Store accepted your order', lb_packing: 'Order is being packed',
+  lb_packed: 'Order packed', lb_out_for_delivery: 'Out for delivery', lb_arrived: 'Delivery partner is here', lb_delivered: 'Delivered ✓',
+  lb_cancelled: 'Order cancelled', lb_expired: 'Order expired',
+  lbArriving: (n) => `Arriving in ${n} ${n === 1 ? 'min' : 'mins'}`, lbSoon: 'Arriving soon', lbScheduled: (s) => `Scheduled · ${s}`, lbWaiting: 'We will confirm it shortly',
+  lbShareCode: 'Share your delivery code', lbDeliveredSub: 'Thank you for shopping with Sri Sai', lbCancelledSub: 'Tap to see details', lbTrack: 'Track',
+  lbMany: (n) => `${n} orders in progress`,
+  arrivingIn: 'Arriving in', minsShort: (n) => `${n} min`, etaLate: 'Running a little late — arriving soon', etaNote: 'Estimated from the time you ordered',
+  wc_packing: (n) => `${n} is packing your order`, wc_packed: (n) => `${n} packed your order`, wc_out_for_delivery: (n) => `${n} is delivering your order`,
+  callN: (n) => `Call ${n}`, call: 'Call', storeStaff: 'Sri Sai team',
+  rateTitle: 'Rate this order', rateSub: 'How were the items and the delivery?', rateCommentPh: 'Tell us more (optional)', rateSend: 'Submit rating', rateThanks: 'Thank you for your rating!',
+  yourRating: 'Your rating', starN: (n) => `${n} ${n === 1 ? 'star' : 'stars'}`, rateNeedStars: 'Tap a star to rate',
+  notifications: 'Notifications', noNotifs: 'No notifications yet', noNotifsSub: 'Order updates and offers will appear here.', markAllRead: 'Mark all as read', unreadN: (n) => `${n} unread`
+});
+Object.assign(STR.te, {
+  lb_pending_confirmation: 'నిర్ధారణ కోసం వేచి ఉంది', lb_placed: 'ఆర్డర్ అయింది', lb_accepted: 'స్టోర్ మీ ఆర్డర్ అంగీకరించింది', lb_packing: 'ఆర్డర్ ప్యాక్ చేస్తున్నాం',
+  lb_packed: 'ఆర్డర్ ప్యాక్ అయింది', lb_out_for_delivery: 'డెలివరీకి బయలుదేరింది', lb_arrived: 'డెలివరీ వ్యక్తి వచ్చారు', lb_delivered: 'డెలివరీ అయింది ✓',
+  lb_cancelled: 'ఆర్డర్ రద్దైంది', lb_expired: 'ఆర్డర్ గడువు ముగిసింది',
+  lbArriving: (n) => `${n} నిమిషాల్లో వస్తుంది`, lbSoon: 'త్వరలో వస్తుంది', lbScheduled: (s) => `షెడ్యూల్ · ${s}`, lbWaiting: 'త్వరలో నిర్ధారిస్తాం',
+  lbShareCode: 'మీ డెలివరీ కోడ్ చెప్పండి', lbDeliveredSub: 'Sri Sai లో కొన్నందుకు ధన్యవాదాలు', lbCancelledSub: 'వివరాల కోసం నొక్కండి', lbTrack: 'ట్రాక్',
+  lbMany: (n) => `${n} ఆర్డర్లు జరుగుతున్నాయి`,
+  arrivingIn: 'వచ్చే సమయం', minsShort: (n) => `${n} ని.`, etaLate: 'కొంచెం ఆలస్యం — త్వరలో వస్తుంది', etaNote: 'మీరు ఆర్డర్ చేసిన సమయం నుండి అంచనా',
+  wc_packing: (n) => `${n} మీ ఆర్డర్ ప్యాక్ చేస్తున్నారు`, wc_packed: (n) => `${n} మీ ఆర్డర్ ప్యాక్ చేశారు`, wc_out_for_delivery: (n) => `${n} మీ ఆర్డర్ తెస్తున్నారు`,
+  callN: (n) => `${n} కి కాల్`, call: 'కాల్', storeStaff: 'Sri Sai టీమ్',
+  rateTitle: 'ఈ ఆర్డర్‌కు రేటింగ్ ఇవ్వండి', rateSub: 'వస్తువులు, డెలివరీ ఎలా ఉన్నాయి?', rateCommentPh: 'ఇంకా చెప్పండి (ఐచ్ఛికం)', rateSend: 'రేటింగ్ పంపండి', rateThanks: 'రేటింగ్ ఇచ్చినందుకు ధన్యవాదాలు!',
+  yourRating: 'మీ రేటింగ్', starN: (n) => `${n} నక్షత్రాలు`, rateNeedStars: 'రేటింగ్ కోసం నక్షత్రం నొక్కండి',
+  notifications: 'నోటిఫికేషన్లు', noNotifs: 'ఇంకా నోటిఫికేషన్లు లేవు', noNotifsSub: 'ఆర్డర్ అప్‌డేట్స్, ఆఫర్లు ఇక్కడ కనిపిస్తాయి.', markAllRead: 'అన్నీ చదివినట్లు గుర్తించు', unreadN: (n) => `${n} చదవనివి`
+});

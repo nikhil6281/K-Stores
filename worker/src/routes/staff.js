@@ -1,7 +1,7 @@
 // Worker (packing / delivery staff) endpoints: claim, pack, dispatch, doorstep OTP, payment collection, handover.
 import { json, can } from '../app.js';
 import { fail, cleanText, requireKey, randomOtp6, randomHex, hmacHex, constantTimeEqual, money, newId, sealString, maskPhone, istDateKey, istDayBounds } from '../lib/util.js';
-import { loadOrder, orderUpdate, itemsOf, amountDue, ACTIVE_STATUSES } from '../lib/orders.js';
+import { loadOrder, orderUpdate, itemsOf, amountDue, withContact, ACTIVE_STATUSES } from '../lib/orders.js';
 import { workerSummary } from './finance.js';
 
 export const OTP_TTL_MS = 15 * 60000;
@@ -105,6 +105,7 @@ export function staffRoutes(api) {
       amountDue: amountDue(next)
     };
     if (order.status === 'accepted') fields.status = 'packing';
+    await withContact(ctx, order, fields);
     const paths = orderUpdate(ctx, key, order, fields, state === 'unavailable' ? { event: 'item_unavailable', item: items[idx].name } : null);
     await ctx.db.update(paths);
     if (fields.status) await ctx.notifyCustomer(order, 'packing');
@@ -134,6 +135,7 @@ export function staffRoutes(api) {
     } else {
       fail(409, 'INVALID_TRANSITION', `This order cannot move from "${order.status}" to "${to}".`);
     }
+    await withContact(ctx, order, fields);
     await ctx.db.update(orderUpdate(ctx, key, order, fields, event));
     await ctx.notifyCustomer({ ...order, ...fields }, fields.status);
     return json({ success: true, status: fields.status });
