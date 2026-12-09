@@ -9,7 +9,13 @@ Branch: `claude/vigilant-brahmagupta-phjxwt`, merged into `main`.
 - Cloud Functions: not deployed. Billing is off for the Firebase project, so functions cannot run there; the API sends order notifications.
 - Live check: `node tests/smoke-live.mjs` passes (store, search, cart, checkout, worker and admin portals, policy pages). Real orders still need a sign-in test by the owner.
 
-## Update: Continue with Google only (not deployed yet)
+## Update: Continue with Google only (deployed 2026-12-09)
+
+- API: Worker version `e752aaa0-1e06-4308-bb22-2844c9c3edb3`. Roll back to the previous version `67284605-a8e5-4bb5-8cf8-d2b6fc79c164` (same code as `7cb8a126`) with `npx wrangler rollback` in `worker/`.
+- Database rules: published from `database.rules.json`; the rules and a full database export from just before were saved outside the repository.
+- Website: `gh-pages` commit `1fafea8`. The previous build is `a5e9217`.
+- Live checks passed: `node tests/smoke-live.mjs`; all three portals show only "Continue with Google" with no page errors; old sign-in paths answer `410 LOGIN_CHANGED`. A real Google sign-in on the live site still needs a check by the owner.
+- Not done yet (optional, after a backup): delete the unused `RESEND_API_KEY` secret and the `customerPins` node; turn off Email/Password in the Firebase Console.
 
 - **One sign-in method everywhere:** a single "Continue with Google" button on the store, `/worker` and `/admin`, with a loading state and friendly errors (popup blocked, network, too many tries) in English and Telugu.
   - Website: Google popup (a full-page redirect only where popups cannot work at all).
