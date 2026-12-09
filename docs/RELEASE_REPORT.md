@@ -9,9 +9,15 @@ Branch: `claude/vigilant-brahmagupta-phjxwt`, merged into `main`.
 - Cloud Functions: not deployed. Billing is off for the Firebase project, so functions cannot run there; the API sends order notifications.
 - Live check: `node tests/smoke-live.mjs` passes (store, search, cart, checkout, worker and admin portals, policy pages). Real orders still need a sign-in test by the owner.
 
-## Update: Redesign batch 2 — live order bar, tracking and notifications (built and tested; not deployed yet)
+## Update: Redesign batch 2 — live order bar, tracking and notifications (deployed 2026-12-09)
 
-Waiting for the owner's approval to release. Nothing below is live until then.
+- API: Worker version `d4e7f878-f932-420b-8f3a-71a1299df94c`. Roll back to the previous version `6d538ad8-8415-467f-93e0-70bc541bc728` with `npx wrangler rollback` in `worker/`.
+- Database rules: published from `database.rules.json`; the published rules were read back and match. Only `staffTokens` and `users/{uid}/inbox` were added. Anonymous reads of both are refused (checked). The rules and a full database export from just before (27 products, 129 orders, 11 customers, 4 staff, 13 categories) were saved outside the repository.
+- Website: `gh-pages` commit `517b923` (source `9556df1`). The previous build is `327b398`. The service worker cache is now `sri-sai-v33`.
+- `main`: fast-forwarded from `0dab740` to `29e6180`.
+- Live checks passed: `node tests/smoke-live.mjs` (store, search, cart, sign-in prompt, worker and admin portals, policy pages) and a 360px check of the home page with no page errors. Pushes to real phones could not be tested from the test machine; check them with the steps below.
+- Owner to check after release: sign in on your phone, place a small order, and watch the bar above the bottom menu change as a worker takes and packs it. On each worker's and admin's phone, tap "Turn on order alerts" (worker: New tab or ⋮ menu; admin: bell at the top) and allow notifications, then place a test order and confirm the alert arrives.
+- Android: the app needs a new build and upload to show these changes.
 
 What changed
 - Live order bar: a card above the bottom navigation on every screen while an order is in progress ("Order is being packed · Arriving in 12 mins", progress bar, Track). It updates by itself as the order moves. With several orders it shows "2 orders in progress" and you swipe between them. When an order is delivered it shows "Delivered ✓" for 5 seconds, then hides. It hides under sheets and on the search screen, and sits above the cart bar when both show.
