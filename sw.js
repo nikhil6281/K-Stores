@@ -5,7 +5,7 @@
  * non-GET request. Order, payment and staff data are therefore always fetched live.
  * Built assets under /assets/ carry content hashes, so they are cached on first use.
  */
-const VERSION = 'sri-sai-v34';
+const VERSION = 'sri-sai-v35';
 const SHELL = ['./', './index.html', './config.js', './manifest.json', './offline.html', './assets/logo/app-icon-192.png', './assets/logo/badge-96.png'];
 
 self.addEventListener('install', (e) => {
