@@ -7,6 +7,7 @@ import { api, $, $$, esc, rupees, h, toast, sheet, confirmDialog, busy, watchNet
 import { staffSession } from '../shared/staff-login.js';
 import { installTactile } from '../shared/tactile.js';
 import { initTheme, themeButton } from '../shared/ui.js';
+import { marketingView } from './marketing.js';
 initTheme();
 
 const A = { me: null, view: 'dashboard', orders: new Map(), staff: {}, settings: {}, products: {}, categories: {}, alerts: [], range: { key: 'today', from: istToday(), to: istToday() }, orderFilter: 'active', orderQ: '', historyDays: 3 };
@@ -21,6 +22,7 @@ const NAV = [
   ['finance', '💰', 'Workers & cash', () => can('finance.read')],
   ['upi', '📱', 'UPI checks', () => can('finance.read')],
   ['products', '🥬', 'Products', () => can('products.manage')],
+  ['marketing', '🏷️', 'Marketing', () => can('products.manage') && ['owner', 'admin', 'manager'].includes(A.me.role)],
   ['staff', '👥', 'Staff', () => can('staff.manage') || can('orders.manage')],
   ['settings', '⚙️', 'Settings', () => can('settings')],
   ['alerts', '🔔', 'Alerts', () => can('orders.read') || can('finance.read')],
@@ -94,7 +96,7 @@ function render() {
   const nav = NAV.find(n => n[0] === A.view);
   $('#aTitle').textContent = nav ? nav[2] : '';
   const body = $('#aBody');
-  const views = { dashboard, orders: ordersView, finance: financeView, upi: upiView, products: productsView, staff: staffView, settings: settingsView, alerts: alertsView, audit: auditView, reports: reportsView };
+  const views = { dashboard, orders: ordersView, finance: financeView, upi: upiView, products: productsView, marketing: (b) => marketingView(b, { A, can, isOwnerOrAdmin }), staff: staffView, settings: settingsView, alerts: alertsView, audit: auditView, reports: reportsView };
   (views[A.view] || dashboard)(body);
 }
 
@@ -211,9 +213,9 @@ function renderOrderSheet() {
     <div class="cols2 mt">
       <div class="panel"><div class="panel-h"><h3>Customer</h3>${c.phone ? `<a class="btn btn-ghost btn-sm" href="tel:+91${esc(c.phone)}">📞 Call</a>` : ''}</div><div class="panel-b small"><b>${esc(c.name || '')}</b> · ${esc(c.phone || '')}<br>${esc(c.address || '')}${c.landmark ? ', ' + esc(c.landmark) : ''} ${esc(c.pin || '')}${c.notes ? `<div class="notice notice-info mt">📝 ${esc(c.notes)}</div>` : ''}${c.scheduledSlot ? `<div class="mt">🕒 Scheduled: ${esc(c.scheduledSlot)}</div>` : ''}${o.customerAccountDeleted ? '<div class="badge b-gray mt">Account deleted</div>' : ''}</div></div>
       <div class="panel"><div class="panel-h"><h3>Payment</h3></div><div class="panel-b small">
-        <div class="bill-row"><span>Items</span><span>${rupees(o.subtotal)}</span></div><div class="bill-row"><span>Delivery fee</span><span>${rupees(o.deliveryFee || 0)}</span></div><div class="bill-row strong"><span>Order total</span><span>${rupees(o.total)}</span></div>
+        <div class="bill-row"><span>Items</span><span>${rupees(o.subtotal)}</span></div>${o.couponCode ? `<div class="bill-row"><span>Coupon ${esc(o.couponCode)}</span><span>− ${rupees(o.discount || 0)}</span></div>` : ''}<div class="bill-row"><span>Delivery fee</span><span>${rupees(o.deliveryFee || 0)}</span></div>${o.handlingFee ? `<div class="bill-row"><span>Handling fee</span><span>${rupees(o.handlingFee)}</span></div>` : ''}${o.tip ? `<div class="bill-row"><span>Tip for delivery partner</span><span>${rupees(o.tip)}</span></div>` : ''}<div class="bill-row strong"><span>Order total</span><span>${rupees(o.total)}</span></div>
         <div class="bill-row strong"><span>Amount due at door</span><span>${rupees(o.amountDue ?? o.total)}</span></div>
-        <div class="mt">Method: <b>${esc(o.paymentMethod === 'cod' || !o.paymentMethod ? 'Pay on delivery (cash/UPI)' : o.paymentMethod + ' (legacy)')}</b> · status <span class="badge b-gray">${esc(o.paymentStatus || '')}</span></div>
+        <div class="mt">Method: <b>${esc(o.paymentMethod === 'cod' || !o.paymentMethod ? 'Pay on delivery (cash/UPI)' : o.paymentMethod + ' (legacy)')}</b>${o.payPref ? ` · customer plans to pay by <b>${o.payPref === 'upi' ? 'UPI' : 'cash'}</b>` : ''} · status <span class="badge b-gray">${esc(o.paymentStatus || '')}</span></div>
         ${pc ? `<div class="notice notice-ok mt">Recorded by ${esc(o.deliveredByName || '')}: 💵 ${rupees(pc.cash)} · 📱 ${rupees(pc.upi)}${pc.upiRef ? ' (ref ' + esc(pc.upiRef) + ')' : ''} = <b>${rupees(pc.collected)}</b>${pc.cashTendered ? `<br><span class="small">Customer gave ${rupees(pc.cashTendered)} cash · change returned ${rupees(pc.changeGiven || 0)}</span>` : ''}${o.otpVerified === false ? '<br><b>Delivered without OTP (owner approval)</b>' : ' · OTP verified'}</div>` : ''}
       </div></div>
     </div>
@@ -341,6 +343,15 @@ async function upiView(body) {
 
 // ---------- Products ----------
 let prodQ = '', prodCat = '';
+/** Stock column: product stock, or the lowest size stock, with a Low / Out badge at or below the low-stock level. */
+function stockCell(p) {
+  const low = Number(A.settings.lowStockThreshold) || 5;
+  const badge = (q, label) => `<span class="badge ${q ? 'b-amber' : 'b-red'}">${q ? 'Low · ' + q : 'Out'}${label ? ' · ' + esc(label) : ''}</span>`;
+  if (typeof p.stockQty === 'number') return p.stockQty <= low ? badge(p.stockQty, '') : String(p.stockQty);
+  const tracked = Object.values(p.variants || {}).filter(v => v && v.active !== false && typeof v.stockQty === 'number').sort((a, b) => a.stockQty - b.stockQty);
+  if (tracked.length && tracked[0].stockQty <= low) return badge(tracked[0].stockQty, tracked[0].label);
+  return '<span class="muted">—</span>';
+}
 function productsView(body) {
   const cats = Object.entries(A.categories).sort((a, b) => (a[1].order || 99) - (b[1].order || 99));
   let list = Object.entries(A.products).map(([id, p]) => ({ ...p, id })).filter(p => !p.archived);
@@ -349,7 +360,7 @@ function productsView(body) {
   list.sort((a, b) => String(a.name).localeCompare(String(b.name)));
   body.innerHTML = `<div class="toolbar"><input class="input" id="pq" placeholder="Search products" value="${esc(prodQ)}"><select class="input" id="pc"><option value="">All categories</option>${cats.map(([id, c]) => `<option value="${esc(id)}" ${prodCat === id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
     <button class="btn btn-primary btn-sm" id="pNew">＋ Product</button><button class="btn btn-ghost btn-sm" id="pCats">Categories</button><button class="btn btn-ghost btn-sm" id="pExp">Export CSV</button><label class="btn btn-ghost btn-sm">Import CSV<input type="file" accept=".csv,text/csv" id="pImp" hidden></label><span class="small muted">${list.length} products</span></div>
-    <div class="panel"><div class="table-wrap"><table class="tbl"><thead><tr><th></th><th>Product</th><th>Unit</th><th class="r">Price</th><th class="r">MRP</th><th class="r">Stock qty</th><th>In stock</th><th></th></tr></thead><tbody>${list.map(p => `<tr><td><div class="prod-thumb">${p.image && /^https:/.test(p.image) ? `<img src="${esc(p.image)}" alt="" loading="lazy">` : (A.categories[p.categoryId || p.category]?.icon || '🛒')}</div></td><td><b>${esc(p.name)}</b><div class="tiny muted">${esc(p.nameTe || '')} · ${esc(A.categories[p.categoryId || p.category]?.name || p.categoryId || p.category || '')}${p.hasImage ? ' · 🖼' : ''}${p.bestseller ? ' · ⭐' : ''}</div></td><td>${esc(p.unit || '')}</td><td class="r num">${rupees(p.price)}</td><td class="r num">${rupees(p.mrp || p.price)}</td><td class="r">${typeof p.stockQty === 'number' ? p.stockQty : '<span class="muted">—</span>'}</td><td><label class="switch"><input type="checkbox" data-stk="${esc(p.id)}" ${p.inStock !== false ? 'checked' : ''}><span></span></label></td><td><button class="btn btn-ghost btn-sm" data-pe="${esc(p.id)}">Edit</button></td></tr>`).join('')}</tbody></table></div></div>`;
+    <div class="panel"><div class="table-wrap"><table class="tbl"><thead><tr><th></th><th>Product</th><th>Unit</th><th class="r">Price</th><th class="r">MRP</th><th class="r">Stock qty</th><th>In stock</th><th></th></tr></thead><tbody>${list.map(p => `<tr><td><div class="prod-thumb">${p.image && /^https:/.test(p.image) ? `<img src="${esc(p.image)}" alt="" loading="lazy">` : (A.categories[p.categoryId || p.category]?.icon || '🛒')}</div></td><td><b>${esc(p.name)}</b><div class="tiny muted">${esc(p.nameTe || '')} · ${esc(A.categories[p.categoryId || p.category]?.name || p.categoryId || p.category || '')}${p.hasImage ? ' · 🖼' : ''}${p.bestseller ? ' · ⭐' : ''}${p.variants ? ` · ${Object.keys(p.variants).length} sizes` : ''}</div></td><td>${esc(p.unit || '')}</td><td class="r num">${rupees(p.price)}</td><td class="r num">${rupees(p.mrp || p.price)}</td><td class="r">${stockCell(p)}</td><td><label class="switch"><input type="checkbox" data-stk="${esc(p.id)}" ${p.inStock !== false ? 'checked' : ''}><span></span></label></td><td><button class="btn btn-ghost btn-sm" data-pe="${esc(p.id)}">Edit</button></td></tr>`).join('')}</tbody></table></div></div>`;
   body.querySelector('#pq').oninput = debounce((e) => { prodQ = e.target.value; render(); const i = $('#pq'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 250);
   body.querySelector('#pc').onchange = (e) => { prodCat = e.target.value; render(); };
   body.querySelector('#pNew').onclick = () => editProduct(null);
@@ -386,9 +397,21 @@ function editProduct(id) {
     <label class="field"><span>Search words (other names, spellings)</span><input id="fK" maxlength="200" value="${esc(p.keywords || '')}" placeholder="tamata, tomato, టమాటా"></label>
     <label class="row gap"><input type="checkbox" id="fS" ${p.inStock !== false ? 'checked' : ''}> In stock</label>
     <label class="row gap"><input type="checkbox" id="fB" ${p.bestseller ? 'checked' : ''}> Best seller</label>
+    <label class="field full"><span>Description (optional)</span><textarea id="fDs" maxlength="400" rows="2">${esc(p.description || '')}</textarea></label>
     <div class="field full mt"><span>Photo</span><input type="file" accept="image/*" id="fI"><div class="hint">Resized and compressed automatically.</div></div>
+    <div class="field full mt"><span>Sizes (optional) — e.g. 250 g / 500 g / 1 kg, each with its own price</span><div id="fSz"></div>
+      <button type="button" class="btn btn-ghost btn-sm" id="fSzAdd">＋ Add size</button>
+      <div class="hint">With sizes, customers pick a size and pay that size's price; the price above is then only a fallback. Leave stock empty to not track it.</div></div>
     </div><div class="row gap mt">${id ? '<button class="btn btn-danger-ghost" id="fDel">Archive</button>' : ''}<button class="btn btn-primary btn-lg grow" id="fGo">Save</button></div>` });
   const B = s.body;
+  let sizes = Object.entries(p.variants || {}).map(([vid, v]) => ({ vid, ...v })).sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
+  const drawSizes = () => {
+    B.querySelector('#fSz').innerHTML = sizes.length ? `<table class="tbl sz-tbl"><thead><tr><th>Size</th><th>Price ₹</th><th>MRP ₹</th><th>Stock</th><th>On</th><th></th></tr></thead><tbody>${sizes.map((v, i) => `<tr data-i="${i}"><td><input class="input" data-k="label" maxlength="30" value="${esc(v.label || '')}" placeholder="500 g"></td><td><input class="input" data-k="price" inputmode="decimal" value="${esc(v.price ?? '')}"></td><td><input class="input" data-k="mrp" inputmode="decimal" value="${esc(v.mrp ?? '')}"></td><td><input class="input" data-k="stockQty" inputmode="numeric" value="${esc(typeof v.stockQty === 'number' ? v.stockQty : '')}"></td><td><input type="checkbox" data-k="active" ${v.active !== false ? 'checked' : ''}></td><td><button type="button" class="btn btn-ghost btn-sm" data-rm="${i}" aria-label="Remove size">✕</button></td></tr>`).join('')}</tbody></table>` : '';
+    B.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { readSizes(); sizes.splice(Number(b.dataset.rm), 1); drawSizes(); });
+  };
+  const readSizes = () => { B.querySelectorAll('#fSz tr[data-i]').forEach(r => { const v = sizes[Number(r.dataset.i)]; const g = (k) => r.querySelector(`[data-k="${k}"]`); v.label = g('label').value.trim(); v.price = g('price').value.trim(); v.mrp = g('mrp').value.trim(); v.stockQty = g('stockQty').value.trim(); v.active = g('active').checked; }); };
+  drawSizes();
+  B.querySelector('#fSzAdd').onclick = () => { readSizes(); sizes.push({ vid: 'v' + Date.now().toString(36).slice(-5), label: '', active: true }); drawSizes(); };
   B.querySelector('#fI').onchange = async (e) => { try { newImage = await compressImage(e.target.files[0]); toast('Photo ready', 'ok'); } catch (err) { toast(err.message, 'error'); } };
   B.querySelector('#fDel')?.addEventListener('click', async () => { if (await confirmDialog('Archive this product? It disappears from the store but stays in old orders.', { danger: true, okText: 'Archive' })) { await update(ref(db, `products/${id}`), { archived: true, inStock: false, updatedAt: new Date().toISOString() }); s.close(); toast('Archived', 'ok'); } });
   B.querySelector('#fGo').onclick = (e) => busy(e.currentTarget, async () => {
@@ -397,11 +420,24 @@ function editProduct(id) {
     if (v('#fN').length < 2) return toast('Enter a product name', 'warn');
     if (!(price > 0)) return toast('Enter a valid price', 'warn');
     if (mrp < price) return toast('MRP cannot be lower than the selling price', 'warn');
+    readSizes();
+    const variants = {};
+    for (const [i, z] of sizes.entries()) {
+      const zp = Math.round(Number(z.price) * 100) / 100, zm = z.mrp === '' || z.mrp === undefined ? zp : Math.round(Number(z.mrp) * 100) / 100;
+      if (!z.label) return toast(`Size ${i + 1}: enter a size name (e.g. 500 g)`, 'warn');
+      if (!(zp > 0)) return toast(`Size "${z.label}": enter a valid price`, 'warn');
+      if (zm < zp) return toast(`Size "${z.label}": MRP cannot be lower than the price`, 'warn');
+      const rec = { label: String(z.label).slice(0, 30), price: zp, mrp: zm, active: z.active !== false, sortOrder: i };
+      if (z.stockQty !== '' && z.stockQty !== undefined && z.stockQty !== null) rec.stockQty = Math.max(0, Math.floor(Number(z.stockQty)) || 0);
+      variants[z.vid] = rec;
+    }
     const qty = v('#fQ') === '' ? null : Math.max(0, Math.floor(Number(v('#fQ'))));
     const pid = id || ('prod_' + v('#fN').toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 30) + '_' + Date.now().toString(36).slice(-4));
     const now = new Date().toISOString();
     const data = { ...(id ? A.products[id] : {}), name: v('#fN'), nameTe: v('#fT'), price, mrp, unit: v('#fU'), categoryId: v('#fC'), category: v('#fC'), keywords: v('#fK'), inStock: B.querySelector('#fS').checked, bestseller: B.querySelector('#fB').checked, updatedAt: now };
     if (qty === null) delete data.stockQty; else data.stockQty = qty;
+    if (v('#fDs')) data.description = v('#fDs').slice(0, 400); else delete data.description;
+    if (Object.keys(variants).length) data.variants = variants; else delete data.variants;
     if (qty === 0) data.inStock = false;
     if (newImage) { data.hasImage = true; data.imageVersion = (Number(data.imageVersion) || 0) + 1; }
     if (!id) data.createdAt = now;
@@ -418,12 +454,25 @@ function editCategories() {
   const s = sheet({ title: 'Categories', wide: true, body: '<div id="catB"></div>' });
   const draw = () => {
     const cats = Object.entries(A.categories).sort((a, b) => (a[1].order || 99) - (b[1].order || 99));
-    s.body.querySelector('#catB').innerHTML = `<table class="tbl"><thead><tr><th>Icon</th><th>Name</th><th>Telugu</th><th>Order</th><th>Shown</th></tr></thead><tbody>${cats.map(([id, c]) => `<tr data-cid="${esc(id)}"><td><input class="input" data-k="icon" value="${esc(c.icon || '')}" style="width:60px"></td><td><input class="input" data-k="name" value="${esc(c.name || '')}"></td><td><input class="input" data-k="nameTe" value="${esc(c.nameTe || '')}"></td><td><input class="input" data-k="order" inputmode="numeric" value="${esc(c.order ?? '')}" style="width:70px"></td><td><input type="checkbox" data-k="active" ${c.active !== false ? 'checked' : ''}></td></tr>`).join('')}</tbody></table>
+    s.body.querySelector('#catB').innerHTML = `<div class="table-wrap"><table class="tbl"><thead><tr><th>Icon</th><th>Name</th><th>Telugu</th><th>Inside (sub-category of)</th><th>Photo link (https://, optional)</th><th>Order</th><th>Shown</th></tr></thead><tbody>${cats.map(([id, c]) => `<tr data-cid="${esc(id)}"><td><input class="input" data-k="icon" value="${esc(c.icon || '')}" style="width:60px"></td><td><input class="input" data-k="name" value="${esc(c.name || '')}"></td><td><input class="input" data-k="nameTe" value="${esc(c.nameTe || '')}"></td><td><select class="input" data-k="parentId"><option value="">— top level —</option>${cats.filter(([oid, o]) => oid !== id && !o.parentId).map(([oid, o]) => `<option value="${esc(oid)}" ${c.parentId === oid ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select></td><td><input class="input" data-k="image" value="${esc(c.image || '')}" placeholder="https://…"></td><td><input class="input" data-k="order" inputmode="numeric" value="${esc(c.order ?? '')}" style="width:70px"></td><td><input type="checkbox" data-k="active" ${c.active !== false ? 'checked' : ''}></td></tr>`).join('')}</tbody></table></div>
+      <p class="hint">A sub-category shows as a chip inside its main category in the store. Products can be put in either.</p>
       <div class="row gap mt"><button class="btn btn-ghost" id="catAdd">＋ Category</button><button class="btn btn-primary grow" id="catSave">Save categories</button></div>`;
     s.body.querySelector('#catAdd').onclick = () => { const id = 'cat_' + Date.now().toString(36); A.categories[id] = { name: 'New category', icon: '🛒', order: cats.length + 1, active: true }; draw(); };
     s.body.querySelector('#catSave').onclick = (e) => busy(e.currentTarget, async () => {
       const upd = {};
-      s.body.querySelectorAll('[data-cid]').forEach(r => { const id = r.dataset.cid; const g = (k) => r.querySelector(`[data-k="${k}"]`); upd[`categories/${id}`] = { ...(A.categories[id] || {}), icon: g('icon').value.trim().slice(0, 8), name: g('name').value.trim().slice(0, 60), nameTe: g('nameTe').value.trim().slice(0, 60), order: Number(g('order').value) || 99, active: g('active').checked }; });
+      let bad = '';
+      s.body.querySelectorAll('[data-cid]').forEach(r => {
+        const id = r.dataset.cid; const g = (k) => r.querySelector(`[data-k="${k}"]`);
+        const image = g('image').value.trim();
+        if (image && !/^https:\/\/\S+$/.test(image)) bad = `Photo link for "${g('name').value}" must start with https://`;
+        const rec = { ...(A.categories[id] || {}), icon: g('icon').value.trim().slice(0, 8), name: g('name').value.trim().slice(0, 60), nameTe: g('nameTe').value.trim().slice(0, 60), order: Number(g('order').value) || 99, active: g('active').checked };
+        if (g('parentId').value) rec.parentId = g('parentId').value; else delete rec.parentId;
+        if (image) rec.image = image.slice(0, 500); else delete rec.image;
+        upd[`categories/${id}`] = rec;
+      });
+      if (bad) { toast(bad, 'warn'); return; }
+      const nested = Object.values(upd).find(c => c.parentId && upd[`categories/${c.parentId}`]?.parentId);
+      if (nested) { toast(`"${nested.name}" cannot be inside a sub-category`, 'warn'); return; }
       try { await update(ref(db), upd); toast('Categories saved', 'ok'); s.close(); } catch (err) { toast(err.message, 'error'); }
     });
   };
@@ -515,6 +564,13 @@ function settingsView(body) {
       <label class="field"><span>Minimum order (₹)</span><input name="minOrderValue" inputmode="decimal" value="${esc(S.minOrderValue ?? 0)}"></label><label class="field"><span>Max active orders per worker</span><input name="maxActiveOrdersPerWorker" inputmode="numeric" value="${esc(S.maxActiveOrdersPerWorker ?? 3)}"></label></div>
       <label class="field"><span>Delivery PIN codes (comma separated)</span><input name="servicePins" value="${esc((S.servicePins || ['515001', '515002', '515003', '515004', '515005']).join(', '))}"></label>
     </div></div>
+    <div class="panel"><div class="panel-h"><h3>Checkout & store front</h3></div><div class="panel-b">
+      <div class="form-grid"><label class="field"><span>Delivery time shown (minutes)</span><input name="etaMinutes" inputmode="numeric" value="${esc(S.etaMinutes ?? 30)}"></label><label class="field"><span>Handling fee (₹, 0 = none)</span><input name="handlingFee" inputmode="decimal" value="${esc(S.handlingFee ?? 0)}"></label>
+      <label class="field"><span>Tip amounts (₹, comma separated)</span><input name="tipOptions" value="${esc((S.tipOptions || [10, 20, 30]).join(', '))}"></label><label class="field"><span>"Only N left" below stock of</span><input name="lowStockThreshold" inputmode="numeric" value="${esc(S.lowStockThreshold ?? 5)}"></label></div>
+      <label class="row gap mb"><input type="checkbox" name="tipEnabled" ${S.tipEnabled !== false ? 'checked' : ''}> Let customers add a tip for the delivery partner</label>
+      <label class="field"><span>Trending searches (comma separated, empty = best sellers)</span><input name="trendingSearches" value="${esc((S.trendingSearches || []).join(', '))}" placeholder="milk, tomato, onion, atta"></label>
+      <p class="hint">A tip is added to the order total and collected at the door with the order. Each order's bill shows its tip.</p>
+    </div></div>
     <div class="panel"><div class="panel-h"><h3>Store hours (IST)</h3></div><div class="panel-b">
       <label class="field"><span>Mode</span><select name="hoursMode"><option value="auto">Automatic (use times below)</option><option value="force_open">Always open</option><option value="force_closed">Closed now</option></select></label>
       <div class="form-grid"><label class="field"><span>Opens</span><input type="time" name="open" value="${esc(sh.open || '07:00')}"></label><label class="field"><span>Closes</span><input type="time" name="close" value="${esc(sh.close || '21:00')}"></label></div>
@@ -577,7 +633,13 @@ function settingsView(body) {
     if (upi && !/^[\w.\-]{2,64}@[a-zA-Z]{2,64}$/.test(upi)) return toast('UPI ID looks invalid (example: name@okaxis).', 'warn');
     if ([n('deliveryFee'), n('freeDeliveryThreshold'), n('minOrderValue')].some(x => !Number.isFinite(x) || x < 0)) return toast('Amounts must be zero or more.', 'warn');
     if (!pins.length) return toast('Enter at least one 6-digit PIN code.', 'warn');
-    const upd = { deliveryFee: n('deliveryFee'), freeDeliveryThreshold: n('freeDeliveryThreshold'), minOrderValue: n('minOrderValue'), maxActiveOrdersPerWorker: Math.max(1, Math.min(10, Math.floor(n('maxActiveOrdersPerWorker')) || 3)), servicePins: pins, acceptingOrders: F.acceptingOrders.checked, storeHours: { mode: F.hoursMode.value, open: F.open.value || '07:00', close: F.close.value || '21:00' }, merchantUpiId: upi, merchantUpiName: F.merchantUpiName.value.trim().slice(0, 40), announcement: F.announcement.value.trim().slice(0, 200), announcementTe: F.announcementTe.value.trim().slice(0, 200), whatsappNumber: F.whatsappNumber.value.replace(/\D/g, '').slice(0, 12), updatedAt: new Date().toISOString(), updatedBy: A.me.name };
+    const eta = Math.round(n('etaMinutes')), handling = n('handlingFee'), low = Math.round(n('lowStockThreshold'));
+    const tips = [...new Set(F.tipOptions.value.split(/[,\s]+/).map(Number).filter(x => Number.isFinite(x) && x > 0 && x <= 500).map(x => Math.round(x)))].slice(0, 4);
+    const trending = F.trendingSearches.value.split(',').map(x => x.trim().slice(0, 30)).filter(Boolean).slice(0, 10);
+    if (!(eta >= 5 && eta <= 240)) return toast('Delivery time must be between 5 and 240 minutes.', 'warn');
+    if (!(handling >= 0 && handling <= 50)) return toast('Handling fee must be between ₹0 and ₹50.', 'warn');
+    if (!(low >= 1 && low <= 50)) return toast('Low-stock number must be between 1 and 50.', 'warn');
+    const upd = { deliveryFee: n('deliveryFee'), freeDeliveryThreshold: n('freeDeliveryThreshold'), minOrderValue: n('minOrderValue'), maxActiveOrdersPerWorker: Math.max(1, Math.min(10, Math.floor(n('maxActiveOrdersPerWorker')) || 3)), servicePins: pins, acceptingOrders: F.acceptingOrders.checked, storeHours: { mode: F.hoursMode.value, open: F.open.value || '07:00', close: F.close.value || '21:00' }, merchantUpiId: upi, merchantUpiName: F.merchantUpiName.value.trim().slice(0, 40), announcement: F.announcement.value.trim().slice(0, 200), announcementTe: F.announcementTe.value.trim().slice(0, 200), whatsappNumber: F.whatsappNumber.value.replace(/\D/g, '').slice(0, 12), etaMinutes: eta, handlingFee: handling, lowStockThreshold: low, tipEnabled: F.tipEnabled.checked, tipOptions: tips.length ? tips : [10, 20, 30], trendingSearches: trending, updatedAt: new Date().toISOString(), updatedBy: A.me.name };
     try { await update(ref(db, 'settings'), upd); toast('Settings saved', 'ok'); } catch (err) { toast(err.message, 'error', 6000); }
   }); };
   body.querySelector('#offerBtn')?.addEventListener('click', () => {

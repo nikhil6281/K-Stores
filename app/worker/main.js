@@ -11,6 +11,7 @@ initTheme();
 
 const L = {
   en: {
+    prefCash: 'Customer chose to pay by cash', prefUpi: 'Customer chose to pay by UPI',
     pool: 'New', mine: 'My orders', today: 'Today', msgs: 'Messages', online: 'Online', offline: 'Offline', goOnline: 'Go online to receive new orders.',
     claim: 'Take order', noPool: 'No new orders right now.', noMine: 'No active orders. Take one from New.', items: 'items',
     startPacking: 'Start packing', markPacked: 'Mark packed', startDelivery: 'Start delivery', reached: 'I have reached customer', navigate: 'Navigate', call: 'Call', release: 'Release order', issue: 'Report problem', open: 'Open',
@@ -29,6 +30,7 @@ const L = {
     packedHandoff: 'Packed. It is now in the pool for a delivery partner.', newOrderAlert: 'New order waiting!', scheduled: 'Scheduled', handovers: 'Handovers', confirmed: 'Confirmed', requested: 'Waiting', rejected: 'Rejected'
   },
   te: {
+    prefCash: 'కస్టమర్ నగదుతో చెల్లిస్తామన్నారు', prefUpi: 'కస్టమర్ UPI తో చెల్లిస్తామన్నారు',
     pool: 'కొత్తవి', mine: 'నా ఆర్డర్లు', today: 'ఈరోజు', msgs: 'సందేశాలు', online: 'ఆన్‌లైన్', offline: 'ఆఫ్‌లైన్', goOnline: 'కొత్త ఆర్డర్లు పొందడానికి ఆన్‌లైన్ అవ్వండి.',
     claim: 'ఆర్డర్ తీసుకో', noPool: 'ప్రస్తుతం కొత్త ఆర్డర్లు లేవు.', noMine: 'చురుకైన ఆర్డర్లు లేవు. కొత్తవి నుండి తీసుకోండి.', items: 'వస్తువులు',
     startPacking: 'ప్యాకింగ్ ప్రారంభించు', markPacked: 'ప్యాక్ అయింది', startDelivery: 'డెలివరీ ప్రారంభించు', reached: 'కస్టమర్ వద్దకు చేరాను', navigate: 'దారి చూపు', call: 'కాల్', release: 'ఆర్డర్ వదిలేయి', issue: 'సమస్య తెలియజేయి', open: 'తెరువు',
@@ -212,7 +214,7 @@ function deliveryBlock(o) {
   const upiId = String(W.settings.merchantUpiId || '').trim();
   const pp = payParts(d, due);
   return `<div class="notice notice-info">📱 ${esc(t('codeInApp'))}</div>
-    <div class="due-box"><div class="k">${esc(t('amountDue'))}</div><div class="v">${rupees(due)}</div></div>
+    <div class="due-box"><div class="k">${esc(t('amountDue'))}</div><div class="v">${rupees(due)}</div>${o.payPref ? `<div class="k">${esc(t(o.payPref === 'upi' ? 'prefUpi' : 'prefCash'))}</div>` : ''}</div>
     <div class="card"><div class="card-title">${esc(t('howPaid'))}</div>
       <div class="pm">${['cash', 'upi', 'split'].map(m => `<button data-pm="${m}" data-haptic="light" class="${d.method === m ? 'on' : ''}">${m === 'cash' ? '💵' : m === 'upi' ? '📱' : '💵+📱'}<br>${esc(t(m))}</button>`).join('')}</div>
       ${d.method !== 'cash' ? `<div class="pay-part mt">

@@ -42,7 +42,7 @@ body { background: var(--bg); }
 .prod-thumb img { width: 100%; height: 100%; object-fit: contain; }
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
 .form-grid .full { grid-column: 1 / -1; }
-.switch { position: relative; width: 44px; height: 26px; flex: none; }
+.switch { position: relative; display: inline-block; vertical-align: middle; width: 44px; height: 26px; flex: none; }
 .switch input { opacity: 0; width: 0; height: 0; }
 .switch span { position: absolute; inset: 0; background: var(--gray-300); border-radius: 26px; transition: .15s; cursor: pointer; }
 .switch span::before { content: ''; position: absolute; width: 20px; height: 20px; left: 3px; top: 3px; background: var(--surface); border-radius: 50%; transition: .15s; }
@@ -56,3 +56,16 @@ body { background: var(--bg); }
   .a-body { padding: 14px 12px 60px; }
   .cols2, .form-grid { grid-template-columns: 1fr; }
 }
+
+/* Marketing and product sizes */
+.bn-dot { display: inline-block; width: 12px; height: 12px; border-radius: 4px; margin-right: 8px; vertical-align: -1px; background: var(--brand); }
+.bn-dot.bn-saffron { background: var(--saffron-400); }
+.bn-dot.bn-leaf { background: var(--brand-100); box-shadow: inset 0 0 0 1px var(--brand-200); }
+.bn-dot.bn-night { background: var(--brand-900); }
+.sz-tbl { margin-bottom: 8px; }
+.sz-tbl td { padding: 4px 6px 4px 0; }
+.sz-tbl .input { min-height: 38px; min-width: 0; width: 100%; }
+.sz-tbl td:nth-child(2) .input, .sz-tbl td:nth-child(3) .input, .sz-tbl td:nth-child(4) .input { max-width: 92px; }
+.form-grid > label.row { min-height: 44px; align-items: center; }
+.form-grid > label.row input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--brand); }
+.sz-tbl input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--brand); }

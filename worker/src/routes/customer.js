@@ -35,11 +35,11 @@ export function publicSettings(s = {}) {
 const LOW_LEFT = 5; // "Only N left" is shown at or below this many
 
 /** Public shape of one product, with sizes, a live deal and a low-stock hint. */
-export function publicProduct(id, p, deals, nowMs) {
+export function publicProduct(id, p, deals, nowMs, low = LOW_LEFT) {
   const vs = variantsOf(p).map(v => {
     const d = dealFor(deals, id, v.id, nowMs);
     return { id: v.id, label: v.label, price: d && d.price < v.price ? d.price : v.price, mrp: v.mrp,
-      inStock: !(typeof v.stockQty === 'number' && v.stockQty <= 0), ...(typeof v.stockQty === 'number' && v.stockQty > 0 && v.stockQty <= LOW_LEFT ? { left: v.stockQty } : {}),
+      inStock: !(typeof v.stockQty === 'number' && v.stockQty <= 0), ...(typeof v.stockQty === 'number' && v.stockQty > 0 && v.stockQty <= low ? { left: v.stockQty } : {}),
       ...(d && d.price < v.price ? { dealEndsAt: d.endsAt } : {}) };
   });
   const d = vs.length ? null : dealFor(deals, id, '', nowMs);
@@ -53,7 +53,7 @@ export function publicProduct(id, p, deals, nowMs) {
     bestseller: p.bestseller === true, sortOrder: Number(p.sortOrder || 0),
     tags: Array.isArray(p.tags) ? p.tags.filter(x => typeof x === 'string').slice(0, 6) : []
   };
-  if (typeof p.stockQty === 'number' && p.stockQty > 0 && p.stockQty <= LOW_LEFT) out.left = p.stockQty;
+  if (typeof p.stockQty === 'number' && p.stockQty > 0 && p.stockQty <= low) out.left = p.stockQty;
   if (d && d.price < basePrice) out.dealEndsAt = d.endsAt;
   if (vs.length) out.variants = vs;
   return out;
@@ -63,7 +63,7 @@ function liveBanners(banners, nowMs) {
   return Object.entries(banners || {}).filter(([, b]) => b && b.active !== false && !(b.startsAt && b.startsAt > nowMs) && !(b.endsAt && b.endsAt <= nowMs))
     .map(([id, b]) => ({ id, title: cleanText(b.title, 60), titleTe: cleanText(b.titleTe, 60), subtitle: cleanText(b.subtitle, 90), subtitleTe: cleanText(b.subtitleTe, 90),
       image: typeof b.image === 'string' && /^https:\/\//.test(b.image) ? b.image : '', theme: ['green', 'saffron', 'leaf', 'night'].includes(b.theme) ? b.theme : 'green',
-      linkType: ['category', 'product', 'search', 'coupon'].includes(b.linkType) ? b.linkType : '', linkValue: cleanText(b.linkValue, 60), order: Number(b.order || 0) }))
+      linkType: ['category', 'product', 'search', 'coupon'].includes(b.linkType) ? b.linkType : '', linkValue: cleanText(b.linkValue, 60), order: Number(b.order) > 0 ? Number(b.order) : 99 }))
     .sort((a, b) => a.order - b.order).slice(0, 8);
 }
 
@@ -71,9 +71,10 @@ export function customerRoutes(api) {
   api.get('/api/catalog', async (ctx) => {
     const [products, categories, settings, deals, banners] = await Promise.all([ctx.db.get('products'), ctx.db.get('categories'), ctx.db.get('settings'), ctx.db.get('deals'), ctx.db.get('banners')]);
     const out = {};
+    const ps = publicSettings(settings || {});
     for (const [id, p] of Object.entries(products || {})) {
       if (!p || typeof p !== 'object' || p.archived === true) continue;
-      out[id] = publicProduct(id, p, deals, ctx.nowMs);
+      out[id] = publicProduct(id, p, deals, ctx.nowMs, ps.lowStockThreshold);
     }
     const cats = {};
     for (const [id, c] of Object.entries(categories || {})) {
@@ -81,7 +82,7 @@ export function customerRoutes(api) {
       cats[id] = { name: c.name || id, nameTe: c.nameTe || '', icon: c.icon || '', order: Number(c.order || 99), active: c.active !== false,
         image: typeof c.image === 'string' && /^https:\/\//.test(c.image) ? c.image : '', parentId: isSafeKey(c.parentId) ? c.parentId : '' };
     }
-    return new Response(JSON.stringify({ version: ctx.nowMs, products: out, categories: cats, settings: publicSettings(settings || {}), banners: liveBanners(banners, ctx.nowMs) }), {
+    return new Response(JSON.stringify({ version: ctx.nowMs, products: out, categories: cats, settings: ps, banners: liveBanners(banners, ctx.nowMs) }), {
       headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=30, s-maxage=60, stale-while-revalidate=300' }
     });
   }, { skipAppCheck: true });

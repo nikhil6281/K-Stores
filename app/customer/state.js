@@ -63,7 +63,8 @@ export function selectedSize(p) {
   const chosen = vs.find(v => v.id === S.sel[p.id]);
   if (chosen) return chosen;
   const inCart = vs.find(v => S.cart.has(cartKey(p.id, v.id)));
-  return inCart || vs.find(v => v.inStock) || vs[0];
+  // A size on a live deal is shown first, so the deal price is what the customer sees.
+  return inCart || vs.find(v => v.inStock && v.dealEndsAt > Date.now()) || vs.find(v => v.inStock) || vs[0];
 }
 
 /** Price, MRP, label and stock for one cart key. */

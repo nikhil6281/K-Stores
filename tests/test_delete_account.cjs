@@ -33,7 +33,9 @@ assert(content.includes('saved addresses'), 'Must list saved delivery addresses 
 assert(content.includes('Tax') || content.includes('tax') || content.includes('GST'), 'Must explain statutory tax/accounting retention');
 
 // Customer app: in-app deletion and a link to the web page
-const appJs = fs.readFileSync(path.join(root, 'app', 'customer', 'main.js'), 'utf8');
+// The customer app is split into modules (main, home, account, ...): check them all.
+const custDir = path.join(root, 'app', 'customer');
+const appJs = fs.readdirSync(custDir).filter(f => f.endsWith('.js')).map(f => fs.readFileSync(path.join(custDir, f), 'utf8')).join('\n');
 assert(appJs.includes('href="delete-account.html"'), 'customer app must link to delete-account.html');
 assert(appJs.includes("'/api/account/delete'"), 'customer app must offer in-app deletion');
 
