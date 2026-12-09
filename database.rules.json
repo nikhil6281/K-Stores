@@ -208,10 +208,6 @@
         "expiresAt"
       ]
     },
-    "customerPins": {
-      ".read": false,
-      ".write": false
-    },
     "rateLimits": {
       ".read": false,
       ".write": false,

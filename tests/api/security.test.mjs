@@ -67,7 +67,7 @@ test('staff records, admins list and OTP stores are protected', async () => {
   assert.equal((await asUser(s, 'PUT', 'staff/w_suresh/roleKey', { body: 'admin' })).status, 401, 'no self-promotion');
   assert.equal((await asUser(s, 'PUT', 'admins/w_suresh', { body: true })).status, 401);
   assert.equal((await asUser(s, 'GET', 'admins')).status, 401, 'admin list not enumerable');
-  for (const p of ['deliveryOtps', 'customerPins', 'emailOtps', 'upiRefs', 'rateLimits']) {
+  for (const p of ['deliveryOtps', 'emailOtps', 'upiRefs', 'rateLimits']) {
     assert.equal((await asUser(await tok('owner_demo'), 'GET', p)).status, 401, p);
   }
 });
@@ -119,10 +119,11 @@ async function makeSigner() {
 test('production verifier rejects forged, tampered, expired and foreign tokens', async () => {
   const { sign, fetchImpl } = await makeSigner();
   const now = Math.floor(Date.now() / 1000);
-  const good = { aud: 'k-store-ae9dd', iss: 'https://securetoken.google.com/k-store-ae9dd', sub: 'abc', iat: now - 10, exp: now + 3600, auth_time: now - 10, ssPhone: '+919876500001' };
+  const good = { aud: 'k-store-ae9dd', iss: 'https://securetoken.google.com/k-store-ae9dd', sub: 'abc', iat: now - 10, exp: now + 3600, auth_time: now - 10, email: 'asha@example.com', email_verified: true, firebase: { sign_in_provider: 'password' }, ssPhone: '+919876500001' };
   const ok = await verifyFirebaseIdToken(await sign(good), 'k-store-ae9dd', fetchImpl);
   assert.equal(ok.uid, 'abc');
-  assert.equal(ok.phone, '+919876500001');
+  assert.deepEqual([ok.email, ok.emailVerified, ok.signInProvider], ['asha@example.com', true, 'password']);
+  assert.equal(ok.phone, '', 'old custom phone claims are ignored');
   const t = await sign(good);
   const [h, , s] = t.split('.');
   const forgedPayload = Buffer.from(JSON.stringify({ ...good, sub: 'owner_uid' })).toString('base64url');

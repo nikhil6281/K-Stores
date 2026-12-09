@@ -1,81 +1,70 @@
-// Staff sign-in shared by the worker and admin portals: a code sent to the staff email, or Google.
-// There is no phone/WhatsApp sign-in for staff.
-import { auth, onAuthStateChanged, signInWithCustomToken, signOut, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult } from './firebase.js';
-import { api, esc, h, toast, busy } from './core.js';
-import { haptic, btnSuccess } from './tactile.js';
+// Staff sign-in shared by the worker (/worker) and admin (/admin) portals.
+// Google, email & password, or a 6-digit email code (see auth-ui.js). There is no public sign-up:
+// the server decides who is staff, and each portal decides which staff roles it accepts.
+// Anyone else is signed out at once and shown "Unauthorized access".
+import { auth, NATIVE, onAuthStateChanged, signOut, getRedirectResult } from './firebase.js';
+import { api, esc, h } from './core.js';
+import { authCard, authErrorMessage } from './auth-ui.js';
+
+const UNAUTH = {
+  en: { title: 'Unauthorized access', notStaff: 'This account is not registered as active Sri Sai staff. Ask the store owner to add your email in Admin → Staff.', role: (r, p) => `Your role (${r}) cannot use the ${p}.` },
+  te: { title: 'అనుమతి లేదు', notStaff: 'ఈ ఖాతా శ్రీ సాయి సిబ్బందిగా నమోదు కాలేదు. మీ ఇమెయిల్‌ను Admin → Staff లో జోడించమని యజమానిని అడగండి.', role: (r, p) => `మీ పాత్ర (${r}) ${p} వాడలేదు.` }
+};
 
 /**
- * Resolves with { user, staff } once a signed-in user is confirmed as active staff by the server.
- * `title` is shown on the login card. Never trusts client-side role data.
+ * Resolves with { user, staff } once a signed-in user is confirmed by the server as active staff
+ * and `allow(staff)` accepts their role. Nothing of the portal is drawn before that, so a refresh
+ * shows only the loading screen until Firebase restores the session.
+ * Never trusts client-side role data: staff comes from /api/worker/verify-staff.
  */
-export function staffSession({ title, subtitle, mount = document.body, lang = 'en' }) {
+export function staffSession({ title, subtitle, mount = document.body, lang = 'en', portalName = 'this portal', allow = () => true, otherPortal = null }) {
+  const U = UNAUTH[lang] || UNAUTH.en;
   return new Promise((resolve) => {
     let card = null;
-    const te = lang === 'te';
-    getRedirectResult(auth).catch(() => {});
+    let pendingError = null; // shown after the sign-out we trigger ourselves
+    if (!NATIVE) getRedirectResult(auth).catch((e) => { const m = authErrorMessage(e, lang); if (m) showLogin({ text: m }); });
+
     onAuthStateChanged(auth, async (user) => {
-      if (!user) { showLogin(); return; }
+      if (!user) { showLogin(pendingError); pendingError = null; return; }
+      setChecking(true);
+      let staff;
       try {
-        const staff = await api('/api/worker/verify-staff', { body: {} });
-        card?.remove(); card = null;
-        resolve({ user, staff });
+        staff = await api('/api/worker/verify-staff', { body: {} });
       } catch (e) {
-        showLogin(e.status === 403 || e.status === 404 ? (te ? 'ఈ ఖాతాకు సిబ్బంది అనుమతి లేదు. యజమానిని సంప్రదించండి.' : 'This account is not registered as active staff. Ask the store owner to add you.') : e.message);
-        await signOut(auth).catch(() => {});
+        const unauthorized = e.status === 403 || e.status === 404;
+        return reject(unauthorized ? { title: U.title, text: U.notStaff } : { text: e.message }, unauthorized);
       }
+      if (!allow(staff)) return reject({ title: U.title, text: U.role(staff.roleLabel || staff.role, portalName), link: otherPortal }, true);
+      card?.remove(); card = null;
+      resolve({ user, staff });
     });
 
-    function showLogin(error) {
+    async function reject(err, unauthorized) {
+      // A network or server error is not a verdict on the account: keep the session and offer a retry.
+      if (!unauthorized) { showLogin({ ...err, retry: true }); return; }
+      // Unauthorized accounts are signed out straight away; the sign-out redraws the login with this message.
+      pendingError = err;
+      try { await signOut(auth); } catch { pendingError = null; showLogin(err); }
+    }
+
+    function setChecking(on) {
+      if (!card) return;
+      card.querySelector('.lg-checking').hidden = !on;
+      card.querySelector('.lg-auth').hidden = on;
+    }
+
+    function showLogin(err) {
       document.getElementById('boot')?.setAttribute('hidden', '');
       if (card) card.remove();
       card = h(`<div class="login-wrap"><div class="login-card">
         <div class="row gap"><img src="./assets/logo/app-icon-192.png" width="44" height="44" style="border-radius:12px" alt=""><div><h1>${esc(title)}</h1><div class="small muted">${esc(subtitle || '')}</div></div></div>
-        ${error ? `<div class="notice notice-danger mt">${esc(error)}</div>` : ''}
-        <div class="lg-body mt-l"></div>
-        <div class="row gap mt" style="color:var(--muted);font-size:12px"><span class="grow divider"></span>or<span class="grow divider"></span></div>
-        <button class="btn btn-ghost btn-block lg-google"><b style="color:#4285f4">G</b> ${te ? 'Google తో లాగిన్' : 'Sign in with Google'}</button>
-        <p class="tiny muted mt center">${te ? 'యజమాని జోడించిన సిబ్బంది మాత్రమే లాగిన్ అవ్వగలరు.' : 'Only staff added by the store owner can sign in.'}</p>
+        ${err ? `<div class="notice notice-danger mt" role="alert">${err.title ? `<b>${esc(err.title)}</b><br>` : ''}${esc(err.text)}${err.link ? ` <a href="${esc(err.link.href)}">${esc(err.link.label)}</a>` : ''}${err.retry ? ` <button type="button" class="link-btn lg-retry">${lang === 'te' ? 'మళ్ళీ ప్రయత్నించండి' : 'Try again'}</button>` : ''}</div>` : ''}
+        <div class="lg-auth mt-l"></div>
+        <div class="lg-checking center mt-l" hidden><span class="spinner" aria-hidden="true"></span> <span class="small muted">${lang === 'te' ? 'తనిఖీ చేస్తున్నాము…' : 'Checking your access…'}</span></div>
       </div></div>`);
+      card.querySelector('.lg-auth').appendChild(authCard({ portal: 'staff', lang }));
+      card.querySelector('.lg-retry')?.addEventListener('click', () => location.reload());
       mount.appendChild(card);
-      const body = card.querySelector('.lg-body');
-      card.querySelector('.lg-google').onclick = async () => {
-        const p = new GoogleAuthProvider();
-        try { await signInWithPopup(auth, p); } catch (e) { if (['auth/popup-blocked', 'auth/operation-not-supported-in-this-environment'].includes(e.code)) await signInWithRedirect(auth, p); else if (e.code !== 'auth/popup-closed-by-user') toast(e.message, 'error'); }
-      };
-      render();
-
-      function render(prefill = '') {
-        body.innerHTML = `<label class="field"><span>${te ? 'సిబ్బంది ఇమెయిల్' : 'Staff email'}</span><input class="lg-id" type="email" autocomplete="email" placeholder="name@example.com" value="${esc(prefill)}"></label>
-          <button class="btn btn-primary btn-lg btn-block lg-send">${te ? 'ఇమెయిల్‌కు కోడ్ పంపు' : 'Email me a code'}</button>`;
-        const idIn = body.querySelector('.lg-id');
-        const send = body.querySelector('.lg-send');
-        const go = () => busy(send, async () => {
-          const v = idIn.value.trim();
-          if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) return toast(te ? 'సరైన ఇమెయిల్ ఇవ్వండి' : 'Enter a valid email address', 'warn');
-          try { await api('/api/send-email-otp', { body: { email: v } }); codeStep(v); } catch (e) { toast(e.message, 'error', 5000); }
-        });
-        send.onclick = go;
-        idIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
-      }
-      function codeStep(id) {
-        body.innerHTML = `<p class="small">${te ? `${esc(id)} కు పంపిన 6 అంకెల కోడ్ (ఇమెయిల్ నమోదై ఉంటే)` : `Enter the 6-digit code sent to ${esc(id)} (if this email is registered as staff)`}</p>
-          <label class="field mt"><input class="otp-input lg-otp" inputmode="numeric" maxlength="6" autocomplete="one-time-code" aria-label="${te ? 'కోడ్' : 'Code'}"></label>
-          <button class="btn btn-primary btn-lg btn-block lg-verify">${te ? 'లాగిన్' : 'Sign in'}</button>
-          <button class="link-btn mt lg-back" style="background:none;border:0;color:var(--brand);font-weight:700;cursor:pointer">← ${te ? 'వెనక్కి' : 'Back'}</button>`;
-        const otp = body.querySelector('.lg-otp'); otp.focus();
-        const vb = body.querySelector('.lg-verify');
-        const go = () => busy(vb, async () => {
-          try {
-            const r = await api('/api/verify-email-otp', { body: { email: id, otp: otp.value.trim() } });
-            await signInWithCustomToken(auth, r.customToken);
-            haptic('success');
-            await btnSuccess(vb);
-          } catch (e) { haptic('error'); toast(e.message, 'error', 5000); otp.select(); }
-        });
-        vb.onclick = go;
-        otp.addEventListener('input', () => { otp.value = otp.value.replace(/\D/g, '').slice(0, 6); if (otp.value.length === 6) go(); });
-        body.querySelector('.lg-back').onclick = () => render(id);
-      }
     }
   });
 }

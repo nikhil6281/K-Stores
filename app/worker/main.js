@@ -23,7 +23,7 @@ const L = {
     complete: 'Complete delivery', delivered: 'Delivered ✓', done: 'Delivery completed and payment recorded.',
     deliveries: 'Deliveries', collected: 'Collected', cashIn: 'Cash with you', upiPending: 'UPI awaiting check', handover: 'Hand over cash', handoverPending: (a) => `Handover of ₹${a} waiting for owner to count and confirm.`,
     handoverAmt: 'Cash you are handing over (₹)', handoverSent: 'Handover request sent. The owner will count and confirm.', history: 'Today\'s deliveries', noRows: 'No deliveries on this day.',
-    recorded: 'Recorded', verified: 'Verified', flagged: 'Flagged', pending: 'Pending', logout: 'Sign out', notStaff: 'Not staff', adminLink: 'Open admin portal', releaseReason: 'Why are you releasing this order?', issueReason: 'Describe the problem (customer not reachable, wrong address…)',
+    recorded: 'Recorded', verified: 'Verified', flagged: 'Flagged', pending: 'Pending', logout: 'Sign out', adminLink: 'Open admin portal', releaseReason: 'Why are you releasing this order?', issueReason: 'Describe the problem (customer not reachable, wrong address…)',
     packedHandoff: 'Packed. It is now in the pool for a delivery partner.', newOrderAlert: 'New order waiting!', scheduled: 'Scheduled', handovers: 'Handovers', confirmed: 'Confirmed', requested: 'Waiting', rejected: 'Rejected'
   },
   te: {
@@ -41,21 +41,25 @@ const L = {
     complete: 'డెలివరీ పూర్తి చేయి', delivered: 'డెలివరీ అయింది ✓', done: 'డెలివరీ పూర్తయింది, చెల్లింపు నమోదైంది.',
     deliveries: 'డెలివరీలు', collected: 'వసూలు', cashIn: 'మీ వద్ద నగదు', upiPending: 'తనిఖీ కావాల్సిన UPI', handover: 'నగదు అప్పగించు', handoverPending: (a) => `₹${a} అప్పగింత యజమాని నిర్ధారణ కోసం వేచి ఉంది.`,
     handoverAmt: 'అప్పగిస్తున్న నగదు (₹)', handoverSent: 'అప్పగింత అభ్యర్థన పంపాము. యజమాని లెక్కించి నిర్ధారిస్తారు.', history: 'ఈరోజు డెలివరీలు', noRows: 'ఈ రోజు డెలివరీలు లేవు.',
-    recorded: 'నమోదు', verified: 'ధృవీకరించబడింది', flagged: 'సమస్య', pending: 'పెండింగ్', logout: 'లాగ్ అవుట్', notStaff: 'సిబ్బంది కాదు', adminLink: 'అడ్మిన్ పోర్టల్', releaseReason: 'ఈ ఆర్డర్ ఎందుకు వదిలేస్తున్నారు?', issueReason: 'సమస్య వివరించండి (కస్టమర్ అందుబాటులో లేరు, తప్పు చిరునామా…)',
+    recorded: 'నమోదు', verified: 'ధృవీకరించబడింది', flagged: 'సమస్య', pending: 'పెండింగ్', logout: 'లాగ్ అవుట్', adminLink: 'అడ్మిన్ పోర్టల్', releaseReason: 'ఈ ఆర్డర్ ఎందుకు వదిలేస్తున్నారు?', issueReason: 'సమస్య వివరించండి (కస్టమర్ అందుబాటులో లేరు, తప్పు చిరునామా…)',
     packedHandoff: 'ప్యాక్ అయింది. ఇప్పుడు డెలివరీ వ్యక్తి కోసం పూల్‌లో ఉంది.', newOrderAlert: 'కొత్త ఆర్డర్ వచ్చింది!', scheduled: 'షెడ్యూల్', handovers: 'అప్పగింతలు', confirmed: 'నిర్ధారించబడింది', requested: 'వేచి ఉంది', rejected: 'తిరస్కరించబడింది'
   }
 };
 const W = { lang: localStorage.getItem('ss_wlang') || 'en', staff: null, uid: null, tab: 'mine', pool: [], mine: [], msgs: [], settings: {}, shift: null, summary: null, date: istToday(), detail: null, delivery: {} };
 const t = (k, ...a) => { const v = L[W.lang][k] ?? L.en[k]; return typeof v === 'function' ? v(...a) : v; };
 const canDeliver = () => (W.staff.permissions || []).some(p => p === '*' || p === 'staff.deliver');
-const canPack = () => (W.staff.permissions || []).some(p => p === '*' || p === 'staff.pack');
 const statusTxt = (s) => STATUS_LABEL[W.lang][s] || s;
 
 async function start() {
   installTactile();
-  const { user, staff } = await staffSession({ title: 'Sri Sai Staff', subtitle: W.lang === 'te' ? 'సిబ్బంది పోర్టల్' : 'Packing & delivery portal', lang: W.lang });
+  // Only packing/delivery staff (and the owner) may use this portal; anyone else is signed out by staffSession.
+  const { user, staff } = await staffSession({
+    title: 'Sri Sai Staff', subtitle: W.lang === 'te' ? 'సిబ్బంది పోర్టల్' : 'Packing & delivery portal', lang: W.lang,
+    portalName: W.lang === 'te' ? 'సిబ్బంది పోర్టల్' : 'staff portal',
+    allow: (s) => (s.permissions || []).some(p => p === '*' || p === 'staff.pack'),
+    otherPortal: { href: 'admin.html', label: t('adminLink') }
+  });
   W.staff = staff; W.uid = user.uid;
-  if (!canPack()) { document.body.innerHTML = `<div class="empty"><p>${esc(t('notStaff'))}</p><a class="btn btn-primary mt" href="admin.html">${esc(t('adminLink'))}</a></div>`; return; }
   mountShell();
   onValue(ref(db, `staff/${W.uid}/shift`), (s) => { W.shift = s.val(); renderHead(); });
   onValue(ref(db, 'settings'), (s) => { W.settings = s.val() || {}; });

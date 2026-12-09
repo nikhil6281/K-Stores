@@ -1,5 +1,7 @@
 # Sri Sai — Deployment, rollback and configuration
 
+> **Sign-in update (Google, email & password, email codes):** follow `docs/AUTH_SETUP.md` for the Firebase, Resend and Android steps, deploy order and rollback. The steps below are the general deployment reference.
+
 This release changes the API, the database security rules, the three web apps (customer, worker, admin) and the Cloud Functions. **Nothing here deletes or rewrites existing data.** Deploy in the order below. Each step can be rolled back on its own.
 
 ## 0. Before you start (backups)
@@ -13,8 +15,8 @@ This release changes the API, the database security rules, the three web apps (c
 
 See `worker/README.md` → *Secrets*. New in this release:
 
-- `OTP_SEAL_KEY` (required, a long random string; never change it after customers set PINs)
-- `RESEND_API_KEY` and `EMAIL_FROM` (optional, staff email sign-in)
+- `OTP_SEAL_KEY` (required, a long random string; encrypts delivery codes and protects email-code hashes)
+- `RESEND_API_KEY` and `EMAIL_FROM` (email sign-in codes; `EMAIL_FROM` needs a domain verified in Resend)
 - `FIREBASE_PROJECT_NUMBER` (only if App Check is enforced)
 
 No longer used, delete after the new API is live: `WHATSAPP_ACCESS_TOKEN`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `REVIEWER_PHONE`, `REVIEWER_OTP`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `OTP_TEST_MODE`, `FIREBASE_DATABASE_AUTH` (any that exist). The database nodes `whatsappOtps` and `orderConfirmationOtps` can be deleted too.
@@ -66,7 +68,7 @@ git worktree add ../ghp origin/gh-pages
 cd ../ghp && git rm -rq . && cp -a ../K-Stores/dist/. . && git add -A && git commit -m "Publish site" && git push origin HEAD:gh-pages
 ```
 
-`gh-pages` must contain the **built** files from `dist/`, not the source. The service worker version is `sri-sai-v30`, so installed copies update on their next visit.
+`gh-pages` must contain the **built** files from `dist/`, not the source. The service worker version is `sri-sai-v31`, so installed copies update on their next visit.
 
 Rollback: revert the publish commit on `gh-pages` (`git revert <commit>` in the worktree, then push). The last source-based site is commit `801c781`.
 
@@ -92,7 +94,7 @@ Then open `android/` in Android Studio, raise `versionCode`, and build a signed 
 
 ## 8. Smoke test on production
 
-1. Customer: sign in, add 2 items, place a Pay on Delivery order, confirm the order code, see it in *Orders*.
+1. Customer: sign in (email & password, email code or Google), add 2 items, place a Pay on Delivery order, see it in *Orders*.
 2. Worker: go on shift, claim the order, tick the packing list, mark packed and out for delivery, mark reached.
 3. Customer: open the order and read the delivery code.
 4. Worker: choose UPI, show the QR (pay a small test amount yourself or cancel instead), tick "Payment successful", enter the delivery code and complete. Also try Cash: enter ₹100 given and check the change shown.

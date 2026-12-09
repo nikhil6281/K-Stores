@@ -1,9 +1,36 @@
 // Owner / admin / manager endpoints: assignment, status control, delivery overrides, staff management, offers.
 import { json, can, roleOf, STAFF_ROLES, ROLE_LABELS, ROLE_PERMS } from '../app.js';
-import { fail, cleanText, requireKey, money, phone10, newId } from '../lib/util.js';
+import { fail, cleanText, requireKey, money, phone10, newId, sha256Hex } from '../lib/util.js';
 import { loadOrder, orderUpdate, amountDue, canTransition, FINAL_STATUSES } from '../lib/orders.js';
 import { recordDelivery, normalizeUpiRef } from './staff.js';
-import { phoneUid } from './auth.js';
+
+async function ownerOrAdmin(ctx) {
+  const a = await ctx.requirePerm('orders.manage');
+  if (!['owner', 'admin'].includes(a.role)) fail(403, 'FORBIDDEN', 'Only the owner or an admin can do this.');
+  return a;
+}
+
+/**
+ * Old customer accounts for a phone number that can no longer sign in: matched by the number on the
+ * profile (or the old phone-login account id), not staff, and with no email sign-in on the account.
+ */
+async function oldAccountsFor(ctx, p10) {
+  const legacyUid = 'usr_p_' + (await sha256Hex(`91${p10}`)).slice(0, 20);
+  const [users, staff, admins] = await Promise.all([ctx.db.get('users'), ctx.db.get('staff'), ctx.db.get('admins')]);
+  const out = [];
+  for (const [uid, u] of Object.entries(users || {})) {
+    if (!u || (staff && staff[uid]) || (admins && admins[uid])) continue;
+    if (uid !== legacyUid && phone10(u.profile?.phone) !== p10) continue;
+    if (ctx.getAuthUser) {
+      const au = await ctx.getAuthUser(uid).catch(() => null);
+      if (au && au.email) continue; // can still sign in with Google or email
+    }
+    const orders = await ctx.db.query('orders', { orderBy: 'uid', equalTo: uid });
+    const times = Object.values(orders).map(o => Date.parse(o.createdAt) || 0);
+    out.push({ uid, name: u.profile?.name || '', createdAt: u.profile?.createdAt || null, addresses: Object.keys(u.addresses || {}).length, orders: times.length, lastOrderAt: times.length ? new Date(Math.max(...times)).toISOString() : null });
+  }
+  return out;
+}
 
 export function adminRoutes(api) {
   const assign = async (ctx) => {
@@ -132,7 +159,7 @@ export function adminRoutes(api) {
     const p10 = b.phone ? phone10(b.phone) : '';
     if (b.phone && !p10) fail(400, 'INVALID_PHONE', 'Enter a valid 10-digit mobile number.');
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail(400, 'INVALID_EMAIL', 'Enter a valid email.');
-    if (!email) fail(400, 'EMAIL_REQUIRED', 'Enter the staff member\'s email (they sign in with Google or an email code).');
+    if (!email) fail(400, 'EMAIL_REQUIRED', 'Enter the staff member\'s email (they sign in with Google, a password or an email code).');
     let uid = b.uid ? requireKey(b.uid, 'staff id') : null;
     if (uid) {
       const existing = await ctx.db.get(`staff/${uid}`);
@@ -180,17 +207,62 @@ export function adminRoutes(api) {
     return json({ success: true, deprecated: true });
   });
 
-  // A customer forgot their PIN: clear it so they can set a new one at their next sign-in.
-  api.post('/api/admin/customer/reset-pin', async (ctx) => {
-    const a = await ctx.requirePerm('orders.manage');
-    if (!['owner', 'admin'].includes(a.role)) fail(403, 'FORBIDDEN', 'Only the owner or an admin can reset a customer PIN.');
+  // Old phone-only customer accounts (phone / PIN / WhatsApp sign-in, removed) cannot sign in any more.
+  // After the customer signs in with Google or email, the owner moves their old addresses and order
+  // history into the new account.
+  api.post('/api/admin/customer/find-old-accounts', async (ctx) => {
+    await ownerOrAdmin(ctx);
     const p10 = phone10(ctx.body.phone);
     if (!p10) fail(400, 'INVALID_PHONE', 'Enter the customer\'s 10-digit mobile number.');
-    const uid = await phoneUid(p10);
-    const had = await ctx.db.get(`customerPins/${uid}`);
-    await ctx.db.remove(`customerPins/${uid}`);
-    await ctx.audit('CUSTOMER_PIN_RESET', { details: `Customer ••${p10.slice(-4)}`, reason: cleanText(ctx.body.reason, 200) || null });
-    return json({ success: true, hadPin: !!had });
+    return json({ success: true, accounts: await oldAccountsFor(ctx, p10) });
+  });
+
+  api.post('/api/admin/customer/link-old-account', async (ctx) => {
+    await ownerOrAdmin(ctx);
+    const p10 = phone10(ctx.body.phone);
+    if (!p10) fail(400, 'INVALID_PHONE', 'Enter the customer\'s 10-digit mobile number.');
+    const oldUid = requireKey(ctx.body.oldUid, 'oldUid');
+    const email = cleanText(ctx.body.email, 120).toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) fail(400, 'INVALID_EMAIL', 'Enter the email the customer now signs in with.');
+    const reason = cleanText(ctx.body.reason, 200);
+    if (reason.length < 3) fail(400, 'REASON_REQUIRED', 'Enter a short reason for the audit log.');
+    const old = (await oldAccountsFor(ctx, p10)).find(a => a.uid === oldUid);
+    if (!old) fail(404, 'OLD_ACCOUNT_NOT_FOUND', 'No old phone account with this number was found.');
+    const targetUid = ctx.findUserByEmail ? await ctx.findUserByEmail(email) : null;
+    if (!targetUid) fail(404, 'NEW_ACCOUNT_NOT_FOUND', 'No account uses this email yet. Ask the customer to sign in once with it (Google or email), then try again.');
+    if (targetUid === oldUid) fail(400, 'SAME_ACCOUNT', 'That is the same account.');
+
+    const [oldUser, target, orders] = await Promise.all([
+      ctx.db.get(`users/${oldUid}`), ctx.db.get(`users/${targetUid}`),
+      ctx.db.query('orders', { orderBy: 'uid', equalTo: oldUid })
+    ]);
+    const o = oldUser || {}, t = target || {};
+    const paths = {};
+    const tAddr = t.addresses || {};
+    const hasDefault = Object.values(tAddr).some(a => a && a.isDefault === true);
+    let addresses = 0;
+    for (const [id, addr] of Object.entries(o.addresses || {})) {
+      if (!addr || typeof addr.address !== 'string') continue;
+      const key = tAddr[id] ? newId('adr') : id;
+      paths[`users/${targetUid}/addresses/${key}`] = { ...addr, isDefault: hasDefault ? false : addr.isDefault === true };
+      addresses++;
+    }
+    const op = o.profile || {}, tp = t.profile || {};
+    if (!tp.name && op.name) paths[`users/${targetUid}/profile/name`] = op.name;
+    if (!tp.phone) paths[`users/${targetUid}/profile/phone`] = p10;
+    if (!t.notificationPreferences && o.notificationPreferences) paths[`users/${targetUid}/notificationPreferences`] = o.notificationPreferences;
+    for (const k of Object.keys(orders)) {
+      paths[`orders/${k}/uid`] = targetUid;
+      paths[`orders/${k}/userEmail`] = email;
+      paths[`orders/${k}/previousUid`] = oldUid;
+    }
+    paths[`users/${targetUid}/profile/linkedOldAccounts/${oldUid}`] = new Date(ctx.nowMs).toISOString();
+    paths[`users/${oldUid}`] = null;
+    paths[`orderRequests/${oldUid}`] = null;
+    await ctx.db.update(paths);
+    if (ctx.deleteAuthUser) await ctx.deleteAuthUser(oldUid).catch(e => console.warn('[link] old auth user', e.message));
+    await ctx.audit('CUSTOMER_ACCOUNT_LINKED', { details: `Old phone account ••${p10.slice(-4)} (${oldUid}) → ${targetUid}: ${addresses} address(es), ${Object.keys(orders).length} order(s)`, reason });
+    return json({ success: true, targetUid, addresses, orders: Object.keys(orders).length });
   });
 
   api.post('/api/admin/send-offer', async (ctx) => {

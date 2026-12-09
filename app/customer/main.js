@@ -1,11 +1,12 @@
 // Sri Sai customer storefront.
 import '../shared/base.css';
 import './customer.css';
-import { app, auth, db, API_BASE, EMULATOR, onAuthStateChanged, signInWithCustomToken, signOut, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, ref, onValue, get, query, orderByChild, equalTo, update, set, push, remove } from '../shared/firebase.js';
+import { app, auth, db, API_BASE, EMULATOR, NATIVE, onAuthStateChanged, signOut, getRedirectResult, sendEmailVerification, ref, onValue, get, query, orderByChild, equalTo, update, set, push, remove } from '../shared/firebase.js';
 import { api, ApiFailure, $, $$, esc, rupees, h, toast, sheet, confirmDialog, busy, watchNetwork, debounce, newRequestId, STATUS_STEPS, STATUS_LABEL, itemsOf, orderMs, fmtDateTime, closeTopSheet } from '../shared/core.js';
 import { STR } from './i18n.js';
 import { haptic, btnSuccess, pop, installTactile } from '../shared/tactile.js';
 import { buildIndex, search } from './search.js';
+import { authCard, authErrorMessage } from '../shared/auth-ui.js';
 
 const cfg = window.APP_CONFIG || {};
 const WA = cfg.whatsappNumber || '917989792937';
@@ -15,7 +16,7 @@ const ACTIVE = ['pending_confirmation', 'placed', 'accepted', 'packing', 'packed
 const S = {
   lang: localStorage.getItem('ss_lang') || ((navigator.language || '').startsWith('te') ? 'te' : 'en'),
   products: {}, categories: {}, settings: {}, list: [], cats: [], index: [],
-  cart: loadCart(), user: null, profile: null, addresses: [], addrId: localStorage.getItem('ss_addr') || null,
+  cart: loadCart(), user: null, authReady: false, profile: null, addresses: [], addrId: localStorage.getItem('ss_addr') || null,
   orders: [], ordersLoaded: false, view: 'home', catId: null, query: '',
   catalogFresh: false
 };
@@ -308,7 +309,9 @@ function searchView() {
   }
   return `<section class="section"><div class="grid">${res.map(cardHtml).join('')}</div></section>`;
 }
+const authPending = () => `<div class="section"><div class="card center small muted"><span class="spinner" aria-hidden="true"></span> ${esc(t('checkingLogin'))}</div></div>`;
 function ordersView() {
+  if (!S.authReady) return authPending();
   if (!S.user) return loginPrompt('🧾', t('myOrders'));
   if (!S.ordersLoaded) return `<div class="section">${'<div class="card"><div class="skel" style="height:70px"></div></div>'.repeat(3)}</div>`;
   if (!S.orders.length) return `<div class="empty"><div class="em">🧾</div><p class="strong">${esc(t('noOrders'))}</p><p class="small">${esc(t('noOrdersSub'))}</p><button class="btn btn-primary mt" data-act="view" data-view="home">${esc(t('startShopping'))}</button></div>`;
@@ -332,10 +335,12 @@ function loginPrompt(icon, title) {
 function accountView() {
   const prefsOn = localStorage.getItem('ss_push') === '1' && typeof Notification !== 'undefined' && Notification.permission === 'granted';
   const blocked = typeof Notification !== 'undefined' && Notification.permission === 'denied';
+  if (!S.authReady) return authPending();
   const nm = S.profile?.name || S.user?.displayName || '';
-  const phone = S.profile?.phone || (S.user?.phoneNumber || '');
+  const phone = S.profile?.phone || '';
+  const needsVerify = S.user && !S.user.emailVerified && S.user.providerData.some(p => p.providerId === 'password');
   return `<section class="section">
-    <div class="card">${S.user ? `<div class="acct-head"><div class="avatar">${esc((nm || 'S').slice(0, 1).toUpperCase())}</div><div class="grow"><div class="strong">${esc(nm || t('hello'))}</div><div class="small muted">${esc(phone || S.user.email || '')}</div></div><button class="btn btn-ghost btn-sm" data-act="edit-name">✎</button></div>` : `<div class="acct-head"><div class="avatar">👋</div><div class="grow"><div class="strong">${esc(t('hello'))}, ${esc(t('guest'))}</div><div class="small muted">${esc(t('loginNote'))}</div></div></div><button class="btn btn-primary btn-block mt" data-act="login">${esc(t('login'))}</button>`}</div>
+    <div class="card">${S.user ? `<div class="acct-head"><div class="avatar">${esc((nm || 'S').slice(0, 1).toUpperCase())}</div><div class="grow"><div class="strong">${esc(nm || t('hello'))}</div><div class="small muted">${esc(S.user.email || '')}${phone ? `<br>+91 ${esc(phone)}` : ''}</div></div><button class="btn btn-ghost btn-sm" data-act="edit-name">✎</button></div>${needsVerify ? `<div class="notice notice-warn mt">${esc(t('verifyEmail'))} <button class="link-btn" data-act="resend-verify">${esc(t('resendVerify'))}</button></div>` : ''}` : `<div class="acct-head"><div class="avatar">👋</div><div class="grow"><div class="strong">${esc(t('hello'))}, ${esc(t('guest'))}</div><div class="small muted">${esc(t('loginNote'))}</div></div></div><button class="btn btn-primary btn-block mt" data-act="login">${esc(t('login'))}</button>`}</div>
     <div class="card menu-list">
       ${S.user ? `<button data-act="view" data-view="orders"><span class="i">🧾</span><span class="grow">${esc(t('myOrders'))}</span>›</button><button data-act="addresses"><span class="i">📍</span><span class="grow">${esc(t('addresses'))}</span>›</button>` : ''}
       <button data-act="lang"><span class="i">🌐</span><span class="grow">${esc(t('language'))}</span><span class="muted">${S.lang === 'te' ? 'తెలుగు' : 'English'}</span></button>
@@ -406,6 +411,7 @@ function renderCartSheet() {
 // ---------- Checkout ----------
 async function placeOrder(btn) {
   if (btn.disabled || btn.classList.contains('is-busy')) return; // no double orders from a double tap
+  if (!S.authReady) return;
   if (!S.user) { openLogin(() => { if (openCartSheet) renderCartSheet(); }); return; }
   const addr = currentAddr();
   if (!addr) { openAddressForm(null, () => renderCartSheet()); return; }
@@ -516,88 +522,37 @@ function reorder(key) {
 }
 
 // ---------- Auth ----------
+// Sign-in sheet: Continue with Google, then Email & Password (with sign-up and password reset) or an
+// emailed 6-digit code. See app/shared/auth-ui.js. Profiles are created or updated by syncProfile().
 function openLogin(after) {
-  let phone = '', info = null;
-  const s = sheet({ title: t('loginTitle'), body: '<div id="lg"></div>' });
-  const el = s.body.querySelector('#lg');
-  const digits = (inp, n) => inp.addEventListener('input', () => { inp.value = inp.value.replace(/\D/g, '').slice(0, n); });
-  const pinField = (id, label, auto) => `<label class="field mt"><span>${esc(label)}</span><input id="${id}" class="otp-input pin-input" type="password" inputmode="numeric" autocomplete="${auto}" maxlength="4" pattern="\\d{4}" aria-label="${esc(label)}"></label>`;
-  const finish = async (btn, body) => {
-    const r = await api('/api/auth/phone/login', { body });
-    await signInWithCustomToken(auth, r.customToken);
-    await btnSuccess(btn);
-    haptic('success');
-    s.close();
-    toast(r.created ? t('welcomeNew') : (S.lang === 'te' ? 'లాగిన్ అయ్యారు' : 'Logged in'), 'ok');
-    after && setTimeout(after, 300);
-  };
-  const step1 = () => {
-    el.innerHTML = `<p class="small muted">${esc(t('loginNote'))}</p>
-      <label class="field mt"><span>${esc(t('phoneLabel'))}</span><div class="row gap-s"><span class="badge b-gray" style="height:46px;padding:0 12px;border-radius:8px">+91</span><input id="lgPhone" class="input grow" inputmode="numeric" autocomplete="tel-national" maxlength="10" value="${esc(phone)}" placeholder="98765 43210"></div></label>
-      <button class="btn btn-primary btn-lg btn-block" id="lgNext">${esc(t('continue'))}</button>
-      ${window.Capacitor ? '' : `<div class="row gap mt" style="color:var(--muted);font-size:12px"><span class="grow divider"></span>or<span class="grow divider"></span></div><button class="btn btn-ghost btn-block" id="lgGoogle"><b style="color:#4285f4">G</b> ${esc(t('orGoogle'))}</button>`}`;
-    const inp = el.querySelector('#lgPhone'); inp.focus(); digits(inp, 10);
-    const next = el.querySelector('#lgNext');
-    const go = () => busy(next, async () => {
-      const v = inp.value.replace(/\D/g, '');
-      if (!/^[6-9]\d{9}$/.test(v)) { toast(S.lang === 'te' ? 'సరైన 10 అంకెల మొబైల్ నంబర్ ఇవ్వండి' : 'Enter a valid 10-digit mobile number', 'warn'); return; }
-      try { info = await api('/api/auth/phone/check', { body: { phone: v } }); phone = v; info.hasPin ? stepPin() : stepNew(); } catch (e) { toast(e.message, 'error', 5000); }
-    });
-    next.onclick = go; inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
-    el.querySelector('#lgGoogle')?.addEventListener('click', loginGoogle);
-  };
-  const back = `<button class="link-btn" id="lgBack">${esc(t('changeNumber'))}</button>`;
-  const stepPin = () => {
-    el.innerHTML = `<p class="small">${esc(t('pinEnter', '+91 ' + phone))}</p>${pinField('lgPin', t('pinLabel'), 'current-password')}
-      <button class="btn btn-primary btn-lg btn-block" id="lgGo">${esc(t('login'))}</button>
-      <div class="row between mt">${back}<span class="tiny muted">${esc(t('pinForgot'))}</span></div>`;
-    const inp = el.querySelector('#lgPin'); inp.focus(); digits(inp, 4);
-    const btn = el.querySelector('#lgGo');
-    const go = () => busy(btn, async () => {
-      if (!/^\d{4}$/.test(inp.value)) { toast(t('pinNeed4'), 'warn'); return; }
-      try { await finish(btn, { phone, pin: inp.value }); } catch (e) { haptic('error'); toast(e.message, 'error', 5000); inp.value = ''; inp.focus(); }
-    });
-    btn.onclick = go;
-    inp.addEventListener('input', () => { if (inp.value.length === 4) go(); });
-    el.querySelector('#lgBack').onclick = step1;
-  };
-  const stepNew = () => {
-    el.innerHTML = `<p class="small">${esc(info.hasAccount ? t('pinSetExisting', '+91 ' + phone) : t('pinSetNew', '+91 ' + phone))}</p>
-      ${info.hasAccount ? '' : `<label class="field mt"><span>${esc(t('yourName'))}</span><input id="lgName" class="input" autocomplete="name" maxlength="60"></label>`}
-      ${pinField('lgPin', t('pinCreate'), 'new-password')}${pinField('lgPin2', t('pinConfirm'), 'new-password')}
-      <p class="tiny muted mt">${esc(t('pinHint'))}</p>
-      <button class="btn btn-primary btn-lg btn-block" id="lgGo">${esc(info.hasAccount ? t('login') : t('createAccount'))}</button>
-      <div class="row between mt">${back}</div>`;
-    const name = el.querySelector('#lgName');
-    const p1 = el.querySelector('#lgPin'), p2 = el.querySelector('#lgPin2');
-    digits(p1, 4); digits(p2, 4);
-    (name || p1).focus();
-    const btn = el.querySelector('#lgGo');
-    btn.onclick = () => busy(btn, async () => {
-      const nm = name ? name.value.trim() : '';
-      if (name && nm.length < 2) { toast(t('nameNeeded'), 'warn'); name.focus(); return; }
-      if (!/^\d{4}$/.test(p1.value)) { toast(t('pinNeed4'), 'warn'); p1.focus(); return; }
-      if (p1.value !== p2.value) { toast(t('pinMismatch'), 'warn'); p2.value = ''; p2.focus(); return; }
-      try { await finish(btn, { phone, pin: p1.value, ...(nm ? { name: nm } : {}) }); } catch (e) { haptic('error'); toast(e.message, 'error', 5000); }
-    });
-    el.querySelector('#lgBack').onclick = step1;
-  };
-  step1();
+  const s = sheet({ title: t('loginTitle'), body: '<div class="lg"></div>' });
+  const body = s.body.querySelector('.lg');
+  body.appendChild(authCard({
+    portal: 'customer', lang: S.lang,
+    onSignedIn: (user, { created, name }) => {
+      if (name) syncProfile(name);
+      s.close();
+      toast(created ? t('welcomeNew') : t('loggedIn'), 'ok');
+      if (after) setTimeout(after, 300);
+    }
+  }));
+  body.appendChild(h(`<p class="tiny muted center mt">${esc(t('oldPhoneNote'))}</p>`));
 }
-async function loginGoogle() {
-  const provider = new GoogleAuthProvider();
-  try { await signInWithPopup(auth, provider); closeTopSheet(); }
-  catch (e) {
-    if (['auth/popup-blocked', 'auth/operation-not-supported-in-this-environment', 'auth/cancelled-popup-request'].includes(e.code)) await signInWithRedirect(auth, provider);
-    else if (e.code !== 'auth/popup-closed-by-user') toast(S.lang === 'te' ? 'Google లాగిన్ విఫలమైంది' : 'Google sign-in failed. Please use your mobile number.', 'error');
-  }
+
+// Creates or updates users/{uid}/profile through the API (never touches addresses, cart or orders).
+// Calls are queued so a first sign-in and a sign-up name never race each other.
+let syncQ = Promise.resolve();
+function syncProfile(name) {
+  syncQ = syncQ.then(() => api('/api/account/profile/sync', { body: name ? { name: String(name).slice(0, 60) } : {} })).catch(() => null);
+  return syncQ;
 }
 
 let unsubs = [];
 function onUser(user) {
   unsubs.forEach(u => u()); unsubs = [];
-  S.user = user; S.profile = null; S.addresses = []; S.orders = []; S.ordersLoaded = false; S.offersOn = false;
+  S.user = user; S.authReady = true; S.profile = null; S.addresses = []; S.orders = []; S.ordersLoaded = false; S.offersOn = false;
   if (!user) { render(); return; }
+  syncProfile(user.displayName || '');
   const seen = new Map();
   unsubs.push(onValue(ref(db, `users/${user.uid}/profile`), (s) => { S.profile = s.val() || {}; if (S.view === 'account') render(); }));
   unsubs.push(onValue(ref(db, `users/${user.uid}/notificationPreferences/offersAndReminders`), (s) => { S.offersOn = s.val() === true; if (S.view === 'account') render(); }));
@@ -649,7 +604,7 @@ function pickAddress() {
 function openAddressForm(a, after) {
   if (!S.user) { openLogin(() => openAddressForm(a, after)); return; }
   const pins = S.settings.servicePins || DEFAULT_SETTINGS.servicePins;
-  const defPhone = (S.profile?.phone || '').replace(/^\+?91/, '');
+  const defPhone = String(S.profile?.phone || S.addresses[0]?.phone || '').replace(/^\+?91/, '');
   let tag = a?.tag || 'home';
   let geo = a?.geo || null;
   const s = sheet({ title: a ? t('editAddress') : t('newAddress'), body: `
@@ -772,6 +727,7 @@ document.addEventListener('click', (e) => {
     case 'cancel-order': cancelOrder(key); break;
     case 'show-code': showDeliveryCode(el, key); break;
     case 'login': openLogin(); break;
+    case 'resend-verify': busy(el, () => sendEmailVerification(S.user).then(() => toast(t('verifySent'), 'ok', 6000)).catch((err) => toast(authErrorMessage(err, S.lang) || err.message, 'error', 6000))); break;
     case 'logout': confirmDialog(t('logout') + '?', { okText: t('logout') }).then(async (ok) => { if (ok) { await disablePush(true); await signOut(auth); localStorage.removeItem('ss_addr'); setView('home'); } }); break;
     case 'lang': S.lang = S.lang === 'te' ? 'en' : 'te'; localStorage.setItem('ss_lang', S.lang); render(); if (S.user) update(ref(db, `users/${S.user.uid}/profile`), { lang: S.lang }).catch(() => {}); break;
     case 'addresses': pickAddress(); break;
@@ -805,7 +761,7 @@ function init() {
   window.__lastCat = Date.now();
   fromHash();
   loadCatalog();
-  getRedirectResult(auth).catch(() => {});
+  if (!NATIVE) getRedirectResult(auth).catch((e) => { const m = authErrorMessage(e, S.lang); if (m) toast(m, 'error', 6000); });
   onAuthStateChanged(auth, onUser);
   if ('serviceWorker' in navigator && !EMULATOR && location.protocol === 'https:') {
     navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});

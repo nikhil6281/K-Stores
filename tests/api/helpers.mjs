@@ -1,4 +1,5 @@
-import { devApp, outbox, tokenFor, resetEmulators, adminDb, DB_HOST, NS } from '../../scripts/dev/harness.mjs';
+import { devApp, outbox, tokenFor, resetEmulators, adminDb, DB_HOST, NS, signInWithCustomToken, passwordAuth, createAuthUser } from '../../scripts/dev/harness.mjs';
+export { signInWithCustomToken, passwordAuth, createAuthUser, outbox };
 import { seed } from '../../scripts/dev/seed.mjs';
 
 export const clock = { offset: 0 };
@@ -37,7 +38,7 @@ export async function call(path, { token, body, method, app: a, ip } = {}) {
   return { status: res.status, data, headers: res.headers };
 }
 
-/** Last staff email sign-in code the API "sent" (dev outbox). */
+/** Last email sign-in code the API "sent" (dev outbox). */
 export function lastEmailCode(email) {
   const m = [...outbox].reverse().find(o => o.email === email);
   return m && m.code;

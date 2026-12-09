@@ -56,7 +56,7 @@ export async function verifyFirebaseIdToken(token, projectId, fetchImpl) {
     typeof c.sub === 'string' && c.sub.length > 0 && c.sub.length <= 128 &&
     (typeof c.auth_time !== 'number' || c.auth_time <= Math.floor(Date.now() / 1000) + 300), fetchImpl);
   if (!p) return null;
-  return { uid: p.sub, email: p.email || '', emailVerified: p.email_verified === true, phone: p.phone_number || p.ssPhone || '', signInProvider: p.firebase?.sign_in_provider || '' };
+  return { uid: p.sub, email: p.email || '', emailVerified: p.email_verified === true, phone: p.phone_number || '', signInProvider: p.firebase?.sign_in_provider || '' };
 }
 
 /** Verifies a Firebase App Check token. */

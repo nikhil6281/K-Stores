@@ -33,13 +33,13 @@ npx wrangler secret put OTP_SEAL_KEY
 | `FIREBASE_CLIENT_EMAIL` | Yes | Service-account client email. |
 | `FIREBASE_PRIVATE_KEY` | Yes | Service-account private key (PEM, with BEGIN/END lines). |
 | `FIREBASE_DATABASE_URL` | Yes | Realtime Database URL. |
-| `OTP_SEAL_KEY` | Yes | A long random string (for example `openssl rand -hex 32`). Encrypts delivery codes so only the customer can see them in the app, and is also mixed into customer PIN hashes. **Do not change it once customers have set PINs**: every PIN would stop working and would need a reset. |
-| `RESEND_API_KEY`, `EMAIL_FROM` | Optional | Email sign-in codes for staff. Without them, staff sign in with Google only. |
+| `OTP_SEAL_KEY` | Yes | A long random string (for example `openssl rand -hex 32`). Encrypts delivery codes so only the customer can see them in the app, and is mixed into email sign-in code hashes. Changing it makes codes that are live at that moment stop working (they last at most a few minutes). |
+| `RESEND_API_KEY`, `EMAIL_FROM` | For email codes | Sends the 6-digit sign-in codes. `EMAIL_FROM` must use a domain verified in Resend (for example `Sri Sai Stores <no-reply@srisaistores.in>`); see `docs/AUTH_SETUP.md`. Without them, people sign in with Google or email & password. |
 | `FIREBASE_PROJECT_NUMBER` | Only with App Check | Needed when `APP_CHECK_ENFORCE` is `true`. |
 
 Non-secret settings are in `wrangler.toml` under `[vars]`: `FRONTEND_URL`, `ALLOWED_ORIGINS` and `APP_CHECK_ENFORCE`.
 
-No WhatsApp or SMS is sent by the API. Customers sign in with their mobile number and a 4-digit PIN; staff sign in with Google or an email code; the delivery code is shown only in the customer's app.
+No WhatsApp or SMS is sent by the API. Everyone signs in with Firebase Authentication (Google, email & password, or a 6-digit email code from this API); the delivery code is shown only in the customer's app.
 
 **Remove the old secrets** that are no longer used: `WHATSAPP_ACCESS_TOKEN`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_MESSAGING_SERVICE_SID`, `TWILIO_PHONE_NUMBER`, `REVIEWER_PHONE`, `REVIEWER_OTP`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `OTP_TEST_MODE` and `FIREBASE_DATABASE_AUTH` (any that exist).
 
@@ -73,11 +73,17 @@ Customer:
 - `POST /api/cancel-order`, `/api/order/delivery-code`, `/api/record-offer-open`
 - `POST /api/account/delete`
 
-Login:
-- `POST /api/auth/phone/check` (`{phone}` → `{hasAccount, hasPin}`), `/api/auth/phone/login` (`{phone, pin, name?}` → custom token). 5 wrong PINs lock the number for 15 minutes.
-- The old WhatsApp code paths answer `410 LOGIN_CHANGED` so outdated app copies ask the user to refresh.
-- `POST /api/send-email-otp`, `/api/verify-email-otp` (staff)
-- `POST /api/worker/verify-staff`
+Login (Google and email & password are handled by Firebase Auth in the browser):
+- `POST /api/auth/email-otp/send` (`{email, portal: "customer" | "staff"}` → `{expiresInSec: 300, resendInSec: 60}`).
+  - Codes last 5 minutes; a new one can be asked for after 60 seconds (`429 RESEND_TOO_SOON` with `retryAfterSec`); at most 5 per email per hour.
+  - `portal: "staff"` sends a code only to staff emails, with the same reply either way.
+- `POST /api/auth/email-otp/verify` (`{email, otp}` → `{customToken, uid, created}`).
+  - 5 wrong codes throw the code away (`INCORRECT_CODE` with `attemptsLeft`, then `TOO_MANY_ATTEMPTS`). A code works once.
+  - Finds or creates the Firebase user for that email and marks it verified. A password on a never-verified account is removed, because the person who set it never proved they own the email.
+- `POST /api/send-email-otp`, `/api/verify-email-otp`: older staff aliases.
+- `POST /api/account/profile/sync` (`{name?}`): creates or updates `users/{uid}/profile` after sign-in; never touches addresses, cart or orders.
+- `POST /api/worker/verify-staff`: `403 UNAUTHORIZED` ("Unauthorized access…") unless the caller is the owner or active staff.
+- The old phone, PIN and WhatsApp paths answer `410 LOGIN_CHANGED`, so outdated pages and app copies ask the user to refresh.
 
 Worker (staff with delivery or packing roles):
 - `POST /api/staff/shift`, `/heartbeat`, `/claim-order`, `/release-order`, `/order/packing-item`, `/order/advance`, `/order/reached`, `/order/complete` (doorstep code plus payment record), `/order/report-issue`, `/handover-request`
@@ -85,7 +91,7 @@ Worker (staff with delivery or packing roles):
 
 Admin (each route checks the caller's role permissions):
 - `GET /api/admin/me`, `/finance/summary`, `/finance/upi`, `/reports`
-- `POST /api/admin/customer/reset-pin` (owner/admin; `{phone, reason}`)
+- `POST /api/admin/customer/find-old-accounts` (`{phone}`) and `/api/admin/customer/link-old-account` (`{phone, oldUid, email, reason}`). Owner/admin only. Moves an old phone-only account's addresses and orders into the customer's email account, then removes the old account.
 - `POST /api/admin/order/assign`, `/order/status`, `/order/deliver-override`, `/order/resolve-issue`, `/reissue-delivery-otp`, `/release-to-pool`
 - `POST /api/admin/handover/confirm`, `/handover/reject`, `/handover/record`, `/upi/reconcile`, `/ledger/adjust`
 - `POST /api/admin/staff/save`, `/staff/set-active`, `/staff/message`, `/send-offer`

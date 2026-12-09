@@ -6,13 +6,15 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { chromium } from 'playwright';
-import { adminDb, resetEmulators } from '../../scripts/dev/harness.mjs';
+import { adminDb, resetEmulators, createAuthUser, AUTH_HOST, PROJECT } from '../../scripts/dev/harness.mjs';
 import { seed } from '../../scripts/dev/seed.mjs';
 
 const BASE = process.env.E2E_BASE || 'http://127.0.0.1:5173';
 const API = process.env.E2E_API || 'http://127.0.0.1:8787';
 const SHOTS = process.env.E2E_SHOTS || '';
-const CUSTOMER_PHONE = '9876509999', CUSTOMER_PIN = '4729', WORKER_EMAIL = 'ravi.worker@example.com', OWNER_EMAIL = 'owner@example.com';
+const CUSTOMER_PHONE = '9876509999', CUSTOMER_EMAIL = 'lakshmi.devi@example.com', CUSTOMER_PASS = 'Tomato-Rice-42', WORKER_EMAIL = 'ravi.worker@example.com', OWNER_EMAIL = 'owner@example.com';
+const OWNER_UID = 'usr_owner_e2e', OLD_PHONE = '9876508888';
+let custUid = null;
 const db = adminDb();
 let browser, cust, work, admin;
 const errors = [];
@@ -29,7 +31,21 @@ async function page(width, opts = {}) {
   p.on('console', (m) => { if (m.type() === 'error' && !external(m.text())) errors.push(`${width}px console: ${m.text()}`); });
   return p;
 }
-const NO_WA = /WhatsApp code|verification code|code sent|send code|get code|OTP/i;
+const NO_PIN = /\bPIN\b|WhatsApp code|mobile number and/i;
+/** Signs in through the shared auth card's Email OTP tab (staff or customer). */
+async function emailCodeSignIn(p, email) {
+  await p.click('.auth-tabs [data-tab="otp"]');
+  await p.fill('#auEmail', email);
+  await p.click('.auth-form [type="submit"]');
+  await p.waitForSelector('#auCode');
+  await p.fill('#auCode', await lastEmailCode(email)); // 6 digits submit by themselves
+}
+async function passwordSignIn(p, email, password) {
+  await p.click('.auth-tabs [data-tab="password"]');
+  await p.fill('#auEmail', email);
+  await p.fill('#auPass', password);
+  await p.click('.auth-form [type="submit"]');
+}
 
 const ready = (await reachable(`${API}/api/catalog`)) && (await reachable(BASE));
 
@@ -39,10 +55,10 @@ before(async () => {
   await seed();
   await db.put('staff/staff_inv_e2e1', { name: 'Ravi Kumar', email: WORKER_EMAIL, phone: '9000000011', roleKey: 'delivery', role: 'Delivery Worker', active: true, createdAt: Date.now() });
   await db.patch('settings', { merchantUpiId: 'srisai@okaxis', merchantUpiName: 'Sri Sai Stores', storeHours: { mode: 'force_open', open: '07:00', close: '21:00' } });
-  // The dev API creates email users with this id (see lookupOrCreateEmailUser in scripts/dev/harness.mjs).
-  const ownerUid = 'usr_' + crypto.createHash('sha256').update(OWNER_EMAIL).digest('hex').slice(0, 24);
-  await db.put(`admins/${ownerUid}`, true);
-  await db.put(`staff/${ownerUid}`, { name: 'Owner', email: OWNER_EMAIL, active: true, roleKey: 'admin', role: 'Admin' });
+  // The owner already has a Firebase account (as in production: admins/{uid} = true).
+  await createAuthUser({ localId: OWNER_UID, email: OWNER_EMAIL, emailVerified: true });
+  await db.put(`admins/${OWNER_UID}`, true);
+  await db.put(`staff/${OWNER_UID}`, { name: 'Owner', email: OWNER_EMAIL, active: true, roleKey: 'admin', role: 'Admin' });
   browser = await chromium.launch(fs.existsSync('/opt/pw-browsers/chromium') ? { executablePath: '/opt/pw-browsers/chromium' } : {});
   cust = await page(400); work = await page(400); admin = await page(1360);
 });
@@ -78,21 +94,35 @@ test('customer browses, searches in Telugu transliteration, logs in and places a
   assert.match(await cust.textContent('#cartBody'), /Pay on Delivery/);
   assert.doesNotMatch(await cust.textContent('#cartBody'), /Razorpay|Pay online|card/i);
   await cust.click('#placeBtn');
-  // Sign-up with phone + PIN: no code is sent anywhere.
-  await cust.fill('#lgPhone', CUSTOMER_PHONE);
-  await cust.click('#lgNext');
-  await cust.waitForSelector('#lgName');
-  assert.doesNotMatch(await cust.textContent('#lg'), NO_WA);
-  await cust.fill('#lgName', 'Lakshmi Devi');
-  await cust.fill('#lgPin', CUSTOMER_PIN);
-  await cust.fill('#lgPin2', CUSTOMER_PIN);
-  await shot(cust, 'customer-pin-signup');
-  await cust.click('#lgGo');
-  await cust.waitForSelector('#lg', { state: 'detached', timeout: 10000 });
-  await cust.waitForTimeout(500);
+  // Sign-in sheet: Google first, an "or" divider, then Email & Password / Email OTP tabs. No PIN anywhere.
+  await cust.waitForSelector('.auth .btn-google');
+  assert.deepEqual(await cust.$$eval('.auth > *', (e) => e.slice(0, 3).map((x) => x.className)), ['btn btn-google btn-lg btn-block', 'auth-or', 'seg auth-tabs']);
+  assert.deepEqual(await cust.$$eval('.auth-tabs [data-tab]', (e) => e.map((x) => x.textContent)), ['Email & Password', 'Email OTP']);
+  assert.doesNotMatch(await cust.textContent('.sheet'), NO_PIN);
+  assert.equal(await cust.$('.pin-input'), null);
+  await cust.waitForTimeout(400); // let the sheet finish sliding in
+  await shot(cust, 'customer-signin');
+  // Create an account with email & password, with inline validation first.
+  await cust.click('[data-mode="signup"]');
+  await cust.click('.auth-form [type="submit"]');
+  for (const id of ['auName', 'auEmail', 'auPass']) assert.equal(await cust.getAttribute('#' + id, 'aria-invalid'), 'true', id);
+  assert.equal(await cust.isVisible('#auEmail-err'), true);
+  await cust.fill('#auName', 'Lakshmi Devi');
+  await cust.fill('#auEmail', CUSTOMER_EMAIL);
+  await cust.fill('#auPass', 'short');
+  await cust.click('.auth-form [type="submit"]');
+  assert.match(await cust.textContent('#auPass-err'), /at least 8/);
+  assert.equal(await cust.isVisible('#auEmail-err'), false, 'fixed fields clear their error');
+  await cust.fill('#auPass', CUSTOMER_PASS);
+  await shot(cust, 'customer-signup');
+  await cust.click('.auth-form [type="submit"]');
+  await cust.waitForSelector('.auth', { state: 'detached', timeout: 10000 });
+  await cust.waitForTimeout(800);
   await cust.click('#placeBtn');
   await cust.waitForSelector('#aName');
   await cust.fill('#aName', 'Lakshmi Devi');
+  assert.equal(await cust.inputValue('#aPhone'), '', 'no phone known yet: the customer types it for delivery');
+  await cust.fill('#aPhone', CUSTOMER_PHONE);
   await cust.fill('#aAddr', 'Door 4-12, Rudrampeta Main Road, Anantapur');
   await cust.click('#aSave');
   await cust.waitForTimeout(1000);
@@ -108,8 +138,12 @@ test('customer browses, searches in Telugu transliteration, logs in and places a
   assert.equal(orders.length, 1);
   assert.equal(orders[0].paymentMethod, 'cod');
   assert.equal(orders[0].status, 'placed');
+  // The profile was created on sign-up with the name, without touching addresses.
+  custUid = orders[0].uid;
+  const prof = await db.get(`users/${custUid}/profile`);
+  assert.deepEqual([prof.name, prof.email, prof.loginMethod, prof.role], ['Lakshmi Devi', CUSTOMER_EMAIL, 'password', 'customer']);
+  assert.equal(Object.keys(await db.get(`users/${custUid}/addresses`)).length, 1);
   // Offers are opt-in: off by default, and the switch stores the customer's choice.
-  const custUid = orders[0].uid;
   await cust.goto(BASE + '/?emu=1#account');
   await cust.waitForSelector('[data-act="offers"]');
   assert.match(await cust.textContent('[data-act="offers"] .badge'), /Off/);
@@ -118,31 +152,62 @@ test('customer browses, searches in Telugu transliteration, logs in and places a
   assert.equal(await db.get(`users/${custUid}/notificationPreferences/offersAndReminders`), true);
   assert.equal(await cust.isVisible('#acctDot'), true, 'signed-in dot on the account tab');
 
-  // Signing in again on another device asks only for the PIN.
+  assert.match(await cust.textContent('.acct-head'), new RegExp(CUSTOMER_EMAIL.replace('.', '\\.')));
+
+  // Another device: a wrong password shows a friendly error; "Forgot password?" sends a reset link.
   const other = await page(390);
   await other.goto(BASE + '/?emu=1#account');
   await other.waitForSelector('[data-act="login"]');
   await other.click('[data-act="login"]');
-  await other.fill('#lgPhone', CUSTOMER_PHONE);
-  await other.click('#lgNext');
-  await other.waitForSelector('#lgPin');
-  assert.equal(await other.$('#lgName'), null);
-  assert.doesNotMatch(await other.textContent('#lg'), NO_WA);
-  await other.fill('#lgPin', '1111');
-  await other.waitForFunction(() => /Wrong PIN/.test(document.body.textContent), null, { timeout: 5000 });
-  await other.fill('#lgPin', CUSTOMER_PIN);
-  await other.waitForSelector('#lg', { state: 'detached', timeout: 10000 });
+  await passwordSignIn(other, CUSTOMER_EMAIL, 'wrong-password-1');
+  await other.waitForSelector('.auth-msg.notice-danger:not([hidden])');
+  assert.match(await other.textContent('.auth-msg'), /Email or password is incorrect/);
+  await other.click('[data-mode="reset"]');
+  assert.equal(await other.inputValue('#auEmail'), CUSTOMER_EMAIL, 'email carried over');
+  await other.click('.auth-form [type="submit"]');
+  await other.waitForSelector('.auth-msg.notice-ok:not([hidden])');
+  assert.match(await other.textContent('.auth-msg'), /reset link/);
+  await other.click('[data-mode="signin"]');
+  await passwordSignIn(other, CUSTOMER_EMAIL, CUSTOMER_PASS);
   await other.waitForSelector('[data-act="logout"]', { timeout: 10000 });
   await other.context().close();
+
+  // A new customer with an email code: 5-minute expiry and 60-second resend countdown, attempts left on a wrong code.
+  const third = await page(390);
+  await third.goto(BASE + '/?emu=1#account');
+  await third.waitForSelector('[data-act="login"]');
+  await third.click('[data-act="login"]');
+  await third.click('.auth-tabs [data-tab="otp"]');
+  await third.fill('#auEmail', 'new.shopper@example.com');
+  await third.click('.auth-form [type="submit"]');
+  await third.waitForSelector('#auCode');
+  assert.match(await third.textContent('.otp-exp'), /Code expires in [45]:\d\d/);
+  assert.equal(await third.isDisabled('.otp-resend'), true);
+  assert.match(await third.textContent('.otp-resend'), /Resend in \d+s/);
+  const otp = await lastEmailCode('new.shopper@example.com');
+  await third.fill('#auCode', otp === '000000' ? '111111' : '000000');
+  await third.waitForSelector('#auCode-err:not([hidden])');
+  assert.match(await third.textContent('#auCode-err'), /4 attempt\(s\) left/);
+  await shot(third, 'customer-email-code');
+  await third.fill('#auCode', otp);
+  await third.waitForSelector('[data-act="logout"]', { timeout: 10000 });
+  assert.match(await third.textContent('.acct-head'), /new\.shopper@example\.com/);
+  await third.context().close();
 });
 
 test('worker claims, packs (one item unavailable), delivers with doorstep code and records split payment', { skip: !ready && 'dev servers not running' }, async () => {
   await work.goto(BASE + '/worker.html?emu=1');
-  assert.equal(await work.$('[data-tab="phone"]'), null, 'no phone/WhatsApp sign-in for staff');
-  await work.fill('.lg-id', WORKER_EMAIL);
-  await work.click('.lg-send');
-  await work.waitForSelector('.lg-otp');
-  await work.fill('.lg-otp', await lastEmailCode(WORKER_EMAIL));
+  await work.waitForSelector('.login-card .auth .btn-google');
+  assert.equal(await work.$('[data-mode="signup"]'), null, 'no sign-up on the staff portals');
+  assert.doesNotMatch(await work.textContent('.login-card'), NO_PIN);
+  // A customer account is signed out at once with "Unauthorized access".
+  await passwordSignIn(work, CUSTOMER_EMAIL, CUSTOMER_PASS);
+  await work.waitForSelector('.login-card .notice-danger', { timeout: 10000 });
+  assert.match(await work.textContent('.login-card .notice-danger'), /Unauthorized access/);
+  assert.equal(await work.$('#shiftBtn'), null, 'no portal content was shown');
+  assert.equal(await work.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith('firebase:authUser'))), false, 'signed out');
+  await shot(work, 'worker-unauthorized');
+  await emailCodeSignIn(work, WORKER_EMAIL);
   await work.waitForSelector('#shiftBtn', { timeout: 15000 });
   await work.click('#shiftBtn');
   await work.waitForSelector('#shiftBtn.on');
@@ -213,11 +278,16 @@ test('worker claims, packs (one item unavailable), delivers with doorstep code a
 });
 
 test('owner confirms cash handover, verifies UPI, edits a price, adds staff, saves settings and exports a report', { skip: !ready && 'dev servers not running' }, async () => {
+  // A delivery worker (with a password set) is not allowed into the admin portal.
+  const workerUid = Object.entries(await db.get('staff')).find(([k, v]) => v.email === WORKER_EMAIL && !k.startsWith('staff_inv_'))[0];
+  await fetch(`http://${AUTH_HOST}/identitytoolkit.googleapis.com/v1/projects/${PROJECT}/accounts:update`, { method: 'POST', headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' }, body: JSON.stringify({ localId: workerUid, password: 'Worker-Pass-77' }) });
   await admin.goto(BASE + '/admin.html?emu=1');
-  await admin.fill('.lg-id', OWNER_EMAIL);
-  await admin.click('.lg-send');
-  await admin.waitForSelector('.lg-otp');
-  await admin.fill('.lg-otp', await lastEmailCode(OWNER_EMAIL));
+  await admin.waitForSelector('.login-card .auth');
+  await passwordSignIn(admin, WORKER_EMAIL, 'Worker-Pass-77');
+  await admin.waitForSelector('.login-card .notice-danger', { timeout: 10000 });
+  assert.match(await admin.textContent('.login-card .notice-danger'), /Unauthorized access[\s\S]*Delivery Worker[\s\S]*admin portal/);
+  assert.equal(await admin.$('#aSide'), null, 'no admin content was shown');
+  await emailCodeSignIn(admin, OWNER_EMAIL);
   await admin.waitForSelector('#dashFin .kpi', { timeout: 15000 });
   await admin.click('[data-nav="finance"]');
   await admin.waitForSelector('[data-hoc]', { timeout: 10000 });
@@ -247,14 +317,22 @@ test('owner confirms cash handover, verifies UPI, edits a price, adds staff, sav
   assert.ok(Object.values(await db.get('staff')).some((s) => s.name === 'Venkat' && s.roleKey === 'delivery'));
   await admin.click('[data-nav="settings"]');
   assert.equal(await admin.$('[name="orderConfirmationOtp"]'), null, 'order confirmation code setting is gone');
-  // Owner resets a customer's PIN (the customer phoned the store).
-  await admin.fill('#rpPhone', CUSTOMER_PHONE);
-  await admin.fill('#rpWhy', 'Customer called, forgot PIN');
-  await admin.click('#rpGo');
+  // An old phone-only account (from before email sign-in) is moved into the customer's email account.
+  const oldUid = 'usr_p_' + crypto.createHash('sha256').update('91' + OLD_PHONE).digest('hex').slice(0, 20);
+  await createAuthUser({ localId: oldUid });
+  await db.put(`users/${oldUid}`, { profile: { name: 'Lakshmi (old)', phone: OLD_PHONE }, addresses: { old1: { address: 'H.No 2-5, Old Town, Anantapur', name: 'Lakshmi', phone: OLD_PHONE, isDefault: true } } });
+  await admin.fill('#loPhone', OLD_PHONE);
+  await admin.click('#loFind');
+  await admin.waitForSelector('[data-lo-link]', { timeout: 10000 });
+  assert.match(await admin.textContent('#loList'), /Lakshmi \(old\)[\s\S]*1 address/);
+  await admin.fill('[data-lo-email]', CUSTOMER_EMAIL);
+  await admin.fill('[data-lo-why]', 'Customer called from the old number');
+  await shot(admin, 'admin-link-old-account');
+  await admin.click('[data-lo-link]');
   await admin.click('.c-yes');
-  await admin.waitForTimeout(1200);
-  const custUid = 'usr_p_' + crypto.createHash('sha256').update('91' + CUSTOMER_PHONE).digest('hex').slice(0, 20);
-  assert.equal(await db.get(`customerPins/${custUid}`), null);
+  await admin.waitForFunction(() => !document.querySelector('[data-lo-link]'), null, { timeout: 10000 });
+  assert.equal(await db.get(`users/${oldUid}`), null);
+  assert.ok(Object.values(await db.get(`users/${custUid}/addresses`)).some((a) => a.address.includes('Old Town')));
   await admin.fill('[name="merchantUpiId"]', 'srisaistores@okicici');
   await admin.click('#setSave');
   await admin.waitForTimeout(800);

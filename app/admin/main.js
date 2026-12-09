@@ -28,12 +28,14 @@ const NAV = [
 
 async function start() {
   installTactile();
-  const { staff } = await staffSession({ title: 'Sri Sai Admin', subtitle: 'Store management' });
+  // Only roles with at least one back-office section (owner, admin, manager, cashier) may use this portal;
+  // anyone else is signed out by staffSession and told "Unauthorized access".
+  const { staff } = await staffSession({
+    title: 'Sri Sai Admin', subtitle: 'Store management', portalName: 'admin portal',
+    allow: (s) => { A.me = s; return NAV.some(n => n[3]()); },
+    otherPortal: { href: 'worker.html', label: 'Open staff portal' }
+  });
   A.me = staff;
-  if (!NAV.some(n => n[3]())) {
-    document.body.innerHTML = `<div class="empty" style="padding-top:20vh"><p>Your role (${esc(staff.roleLabel)}) does not have admin access.</p><a class="btn btn-primary mt" href="worker.html">Open staff portal</a></div>`;
-    return;
-  }
   document.body.innerHTML = `<div class="a-shell"><aside class="a-side" id="aSide"><div class="a-brand"><img src="./assets/logo/app-icon-192.png" alt=""><div><b>Sri Sai Admin</b><span>${esc(staff.name)} · ${esc(staff.roleLabel)}</span></div></div>
     ${NAV.filter(n => n[3]()).map(([k, i, l]) => `<button class="a-nav" data-nav="${k}"><span>${i}</span>${esc(l)}<span class="cnt" data-cnt="${k}" hidden></span></button>`).join('')}
     <div class="foot"><a href="worker.html" style="color:#cfe">Staff portal ›</a><br><button class="a-nav" id="aOut" style="padding:8px 0">↪ Sign out</button></div></aside>
@@ -481,7 +483,7 @@ function staffView(body) {
   const list = Object.entries(A.staff).filter(([k, s]) => s && !(k.startsWith('staff_inv_') && s.linkedUid)).map(([k, s]) => ({ ...s, uid: k })).sort((a, b) => (b.active === true) - (a.active === true) || String(a.name).localeCompare(String(b.name)));
   body.innerHTML = `<div class="toolbar">${can('staff.manage') ? '<button class="btn btn-primary btn-sm" id="sNew">＋ Add staff</button>' : ''}${can('orders.manage') ? '<button class="btn btn-ghost btn-sm" id="sMsg">💬 Message workers</button>' : ''}</div>
     <div class="panel"><div class="table-wrap"><table class="tbl"><thead><tr><th>Name</th><th>Role</th><th>Login</th><th>Shift</th><th>Status</th><th></th></tr></thead><tbody>${list.map(s => `<tr><td><b>${esc(s.name)}</b>${s.uid.startsWith('staff_inv_') ? ' <span class="badge b-amber">invited — not signed in yet</span>' : ''}</td><td>${esc((ROLE_OPTS.find(r => r[0] === s.roleKey) || [, s.role || 'Delivery worker'])[1])}</td><td class="small">${esc(s.phone || '')}${s.phone && s.email ? '<br>' : ''}${esc(s.email || '')}</td><td>${s.shift?.status === 'online' ? `<span class="badge b-green">Online · ${esc(timeAgo(s.shift.since))}</span>` : '<span class="badge b-gray">Offline</span>'}</td><td>${s.active ? '<span class="badge b-green">Active</span>' : '<span class="badge b-red">Disabled</span>'}</td><td>${can('staff.manage') && s.uid !== A.me.uid ? `<button class="btn btn-ghost btn-sm" data-se="${esc(s.uid)}">Edit</button> <button class="btn btn-ghost btn-sm" data-sa="${esc(s.uid)}" data-on="${s.active ? '0' : '1'}">${s.active ? 'Disable' : 'Enable'}</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">No staff yet.</td></tr>'}</tbody></table></div></div>
-    <p class="tiny muted mt">Staff sign in at /worker with the email you enter here (Google sign-in or a 6-digit code sent to that email). Disabling a staff member blocks their access immediately. Roles: Delivery worker (pack + deliver + collect), Packing staff (pack only), Cashier (finance), Manager (orders, products, reports), Admin (everything except owner settings).</p>`;
+    <p class="tiny muted mt">Staff sign in at /worker (delivery and packing staff) or /admin (cashier, manager, admin) with the email you enter here: Continue with Google, a 6-digit code sent to that email, or a password they set with "Forgot password?" after their first sign-in. Each portal signs out anyone whose role does not belong there. Disabling a staff member blocks their access immediately. Roles: Delivery worker (pack + deliver + collect), Packing staff (pack only), Cashier (finance), Manager (orders, products, reports), Admin (everything except owner settings).</p>`;
   body.querySelector('#sNew')?.addEventListener('click', () => editStaff(null));
   body.querySelector('#sMsg')?.addEventListener('click', messageWorkers);
   body.querySelectorAll('[data-se]').forEach(b => b.onclick = () => editStaff(b.dataset.se));
@@ -490,7 +492,7 @@ function staffView(body) {
 function editStaff(uid) {
   const s0 = uid ? A.staff[uid] : { active: true, roleKey: 'delivery' };
   const roles = ROLE_OPTS.filter(r => r[0] !== 'admin' || A.me.role === 'owner');
-  const s = sheet({ title: uid ? 'Edit staff' : 'Add staff', body: `<label class="field"><span>Name</span><input id="stN" maxlength="60" value="${esc(s0.name || '')}"></label><label class="field"><span>Email (required — used for Google or email-code sign-in)</span><input id="stE" type="email" autocomplete="off" value="${esc(s0.email || '')}"></label><label class="field"><span>Mobile number (optional, for calls)</span><input id="stP" inputmode="numeric" maxlength="10" value="${esc(String(s0.phone || '').replace(/^\+?91/, ''))}"></label><label class="field"><span>Role</span><select id="stR">${roles.map(([k, l]) => `<option value="${k}" ${(s0.roleKey || 'delivery') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label><label class="row gap mb"><input type="checkbox" id="stA" ${s0.active !== false ? 'checked' : ''}> Active</label><button class="btn btn-primary btn-lg btn-block" id="stGo">Save</button>` });
+  const s = sheet({ title: uid ? 'Edit staff' : 'Add staff', body: `<label class="field"><span>Name</span><input id="stN" maxlength="60" value="${esc(s0.name || '')}"></label><label class="field"><span>Email (required — used for Google, email-code or password sign-in)</span><input id="stE" type="email" autocomplete="off" value="${esc(s0.email || '')}"></label><label class="field"><span>Mobile number (optional, for calls)</span><input id="stP" inputmode="numeric" maxlength="10" value="${esc(String(s0.phone || '').replace(/^\+?91/, ''))}"></label><label class="field"><span>Role</span><select id="stR">${roles.map(([k, l]) => `<option value="${k}" ${(s0.roleKey || 'delivery') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label><label class="row gap mb"><input type="checkbox" id="stA" ${s0.active !== false ? 'checked' : ''}> Active</label><button class="btn btn-primary btn-lg btn-block" id="stGo">Save</button>` });
   s.body.querySelector('#stGo').onclick = (e) => busy(e.currentTarget, async () => {
     const v = (x) => s.body.querySelector(x).value.trim();
     try { await api('/api/admin/staff/save', { body: { uid: uid || undefined, name: v('#stN'), phone: v('#stP'), email: v('#stE'), roleKey: v('#stR'), active: s.body.querySelector('#stA').checked } }); toast('Saved', 'ok'); s.close(); } catch (err) { toast(err.message, 'error', 6000); }
@@ -527,26 +529,45 @@ function settingsView(body) {
       <label class="field"><span>WhatsApp number (with 91)</span><input name="whatsappNumber" inputmode="numeric" maxlength="12" value="${esc(S.whatsappNumber || '')}"></label>
       ${can('orders.manage') ? '<button type="button" class="btn btn-ghost btn-sm" id="offerBtn">📣 Send offer notification…</button>' : ''}
     </div></div>
-    ${isOwnerOrAdmin() ? `<div class="panel"><div class="panel-h"><h3>Customer sign-in help</h3></div><div class="panel-b">
-      <p class="hint" style="margin-top:0">Customers sign in with their mobile number and a 4-digit PIN. If a customer forgets their PIN, reset it here <b>after confirming it is really them</b> (for example, call them back on that number). They then create a new PIN at their next sign-in. Their orders and addresses are kept.</p>
-      <div class="form-grid"><label class="field"><span>Customer mobile number</span><input id="rpPhone" inputmode="numeric" maxlength="10" autocomplete="off"></label><label class="field"><span>Reason (for the audit log)</span><input id="rpWhy" maxlength="200" placeholder="Customer called, forgot PIN"></label></div>
-      <button type="button" class="btn btn-ghost btn-sm" id="rpGo">Reset PIN</button>
+    ${isOwnerOrAdmin() ? `<div class="panel"><div class="panel-h"><h3>Link an old phone account</h3></div><div class="panel-b">
+      <p class="hint" style="margin-top:0">Phone + PIN sign-in has been replaced by Google, email & password and email codes. A customer who used to sign in with only their phone number should first sign in once with their email, then you can move their old addresses and order history into that new account. <b>Confirm it is really them first</b> (for example, call them back on the old number).</p>
+      <div class="form-grid"><label class="field"><span>Old mobile number</span><input id="loPhone" inputmode="numeric" maxlength="10" autocomplete="off"></label></div>
+      <button type="button" class="btn btn-ghost btn-sm" id="loFind">Find old account</button>
+      <div id="loList" class="mt"></div>
     </div></div>` : ''}
     <div class="full" style="grid-column:1/-1"><button class="btn btn-primary btn-lg" id="setSave" type="submit">Save settings</button></div></form>`;
   const F = body.querySelector('#setForm');
   F.hoursMode.value = sh.mode || 'auto';
-  body.querySelector('#rpGo')?.addEventListener('click', async (ev) => {
-    const btn = ev.currentTarget;
-    const ph = body.querySelector('#rpPhone').value.replace(/\D/g, '').slice(-10);
-    const why = body.querySelector('#rpWhy').value.trim();
+  body.querySelector('#loFind')?.addEventListener('click', (ev) => busy(ev.currentTarget, async () => {
+    const list = body.querySelector('#loList');
+    const ph = body.querySelector('#loPhone').value.replace(/\D/g, '').slice(-10);
     if (!/^[6-9]\d{9}$/.test(ph)) { toast('Enter the customer\'s 10-digit mobile number', 'warn'); return; }
-    if (why.length < 3) { toast('Enter a short reason for the audit log', 'warn'); return; }
-    if (!(await confirmDialog(`Reset the sign-in PIN for ${ph}? The next person to sign in with this number will set a new PIN, so only do this after confirming it is the customer.`, { danger: true, okText: 'Reset PIN' }))) return;
-    busy(btn, async () => {
-      try { const r = await api('/api/admin/customer/reset-pin', { body: { phone: ph, reason: why } }); toast(r.hadPin ? 'PIN reset. The customer can set a new PIN at sign-in.' : 'This number had no PIN set. Nothing to reset.', 'ok', 6000); body.querySelector('#rpPhone').value = ''; body.querySelector('#rpWhy').value = ''; }
-      catch (e) { toast(e.message, 'error', 6000); }
-    });
-  });
+    list.innerHTML = '';
+    let accounts;
+    try { ({ accounts } = await api('/api/admin/customer/find-old-accounts', { body: { phone: ph } })); }
+    catch (e) { toast(e.message, 'error', 6000); return; }
+    if (!accounts.length) { list.innerHTML = '<p class="hint">No old phone-only account uses this number (or it is already linked).</p>'; return; }
+    list.innerHTML = accounts.map(acc => `<div class="panel" style="margin:0 0 10px"><div class="panel-b small">
+      <b>${esc(acc.name || 'No name')}</b> · ${acc.orders} order(s) · ${acc.addresses} address(es)${acc.lastOrderAt ? ` · last order ${esc(timeAgo(Date.parse(acc.lastOrderAt)))}` : ''}${acc.createdAt ? `<br><span class="muted">Created ${esc(fmtDateTime(Date.parse(acc.createdAt)))}</span>` : ''}
+      <div class="form-grid mt"><label class="field"><span>Customer's new sign-in email</span><input data-lo-email type="email" autocomplete="off" placeholder="name@example.com"></label><label class="field"><span>Reason (for the audit log)</span><input data-lo-why maxlength="200" placeholder="Customer called from this number"></label></div>
+      <button type="button" class="btn btn-primary btn-sm" data-lo-link="${esc(acc.uid)}">Move to new account</button></div></div>`).join('');
+    list.querySelectorAll('[data-lo-link]').forEach(btn => btn.addEventListener('click', async () => {
+      const box = btn.closest('.panel-b');
+      const email = box.querySelector('[data-lo-email]').value.trim().toLowerCase();
+      const why = box.querySelector('[data-lo-why]').value.trim();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { toast('Enter the email the customer now signs in with', 'warn'); return; }
+      if (why.length < 3) { toast('Enter a short reason for the audit log', 'warn'); return; }
+      if (!(await confirmDialog(`Move the addresses and order history of ${ph} into the account ${email}? The old phone account is then deleted. Only do this after confirming it is the same customer.`, { danger: true, okText: 'Move and link' }))) return;
+      busy(btn, async () => {
+        try {
+          const r = await api('/api/admin/customer/link-old-account', { body: { phone: ph, oldUid: btn.dataset.loLink, email, reason: why } });
+          toast(`Linked: ${r.orders} order(s) and ${r.addresses} address(es) moved to ${email}.`, 'ok', 7000);
+          box.closest('.panel').remove();
+          if (!list.children.length) body.querySelector('#loPhone').value = '';
+        } catch (e) { toast(e.message, 'error', 7000); }
+      });
+    }));
+  }));
   F.onsubmit = (e) => { e.preventDefault(); busy($('#setSave'), async () => {
     const n = (k) => Number(F[k].value);
     const pins = F.servicePins.value.split(/[,\s]+/).map(x => x.trim()).filter(x => /^5\d{5}$/.test(x));

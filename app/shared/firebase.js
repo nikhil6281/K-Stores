@@ -1,6 +1,6 @@
 // Firebase client setup shared by all portals (modular SDK, bundled by Vite).
 import { initializeApp } from 'firebase/app';
-import { getAuth, connectAuthEmulator, onAuthStateChanged, signInWithCustomToken, signOut, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, setPersistence, browserLocalPersistence } from 'firebase/auth';
+import { getAuth, initializeAuth, connectAuthEmulator, onAuthStateChanged, signInWithCustomToken, signOut, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signInWithCredential, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, sendEmailVerification, updateProfile, setPersistence, browserLocalPersistence } from 'firebase/auth';
 import { getDatabase, connectDatabaseEmulator, ref, onValue, get, query, orderByChild, equalTo, limitToLast, update, set, push, remove } from 'firebase/database';
 import { initializeAppCheck, ReCaptchaEnterpriseProvider, getToken as getAppCheckToken } from 'firebase/app-check';
 
@@ -22,7 +22,11 @@ export const EMULATOR = isLocal && (new URLSearchParams(location.search).get('em
 if (EMULATOR) localStorage.setItem('ss_emu', '1');
 
 const app = initializeApp(EMULATOR ? { ...firebaseConfig, projectId: 'demo-srisai', databaseURL: 'https://demo-srisai-default-rtdb.firebaseio.com' } : firebaseConfig);
-export const auth = getAuth(app);
+/** True inside the Android app (Capacitor), where Google sign-in uses the native account picker. */
+export const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+// In the Android app the web popup/redirect helpers are never used (Google blocks its sign-in page in
+// WebViews), so Auth is created without them, as @capacitor-firebase/authentication recommends.
+export const auth = NATIVE ? initializeAuth(app, { persistence: browserLocalPersistence }) : getAuth(app);
 export const db = getDatabase(app);
 if (EMULATOR) {
   connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
@@ -41,4 +45,4 @@ export async function appCheckHeader() {
 
 export const API_BASE = EMULATOR ? 'http://127.0.0.1:8787' : (cfg.workerApi || 'https://ra-store-api.chowdarynikhil095.workers.dev');
 
-export { app, onAuthStateChanged, signInWithCustomToken, signOut, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, ref, onValue, get, query, orderByChild, equalTo, limitToLast, update, set, push, remove };
+export { app, onAuthStateChanged, signInWithCustomToken, signOut, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signInWithCredential, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, sendEmailVerification, updateProfile, ref, onValue, get, query, orderByChild, equalTo, limitToLast, update, set, push, remove };

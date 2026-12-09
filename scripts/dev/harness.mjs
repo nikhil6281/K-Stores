@@ -2,7 +2,7 @@
 // NEVER used in production: emulator token verification only exists in this file.
 import { createApp } from '../../worker/src/app.js';
 import { createRtdb } from '../../worker/src/lib/rtdb.js';
-import { sha256Hex } from '../../worker/src/lib/util.js';
+import { createIdentity } from '../../worker/src/lib/identity.js';
 
 export const PROJECT = process.env.EMU_PROJECT || 'demo-srisai';
 export const DB_HOST = process.env.FIREBASE_DATABASE_EMULATOR_HOST || '127.0.0.1:9000';
@@ -10,6 +10,7 @@ export const AUTH_HOST = process.env.FIREBASE_AUTH_EMULATOR_HOST || '127.0.0.1:9
 export const NS = `${PROJECT}-default-rtdb`;
 
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+const identity = createIdentity({ base: `http://${AUTH_HOST}/identitytoolkit.googleapis.com/v1/projects/${PROJECT}`, authHeader: async () => 'Bearer owner' });
 
 export function adminDb() {
   return createRtdb({ baseUrl: `http://${DB_HOST}`, getAuthHeader: async () => 'Bearer owner', extraQuery: `ns=${NS}` });
@@ -30,7 +31,7 @@ export function buildDevDeps({ env = {}, now } = {}) {
         const c = JSON.parse(Buffer.from(p, 'base64url').toString());
         if (c.aud !== PROJECT || c.iss !== `https://securetoken.google.com/${PROJECT}`) return null;
         if (c.exp * 1000 < Date.now()) return null;
-        return { uid: c.sub, email: c.email || '', emailVerified: c.email_verified === true, phone: c.phone_number || c.ssPhone || '' };
+        return { uid: c.sub, email: c.email || '', emailVerified: c.email_verified === true, phone: c.phone_number || '', signInProvider: c.firebase?.sign_in_provider || '' };
       } catch { return null; }
     },
     async mintCustomToken(uid, claims) {
@@ -38,22 +39,11 @@ export function buildDevDeps({ env = {}, now } = {}) {
       return `${b64({ alg: 'none', typ: 'JWT' })}.${b64({ iss: 'dev', sub: 'dev', aud: 'https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit', iat: now, exp: now + 3600, uid, claims })}.`;
     },
     async sendPush() { return { ok: true }; },
-    async deleteAuthUser(uid) {
-      await fetch(`http://${AUTH_HOST}/identitytoolkit.googleapis.com/v1/projects/${PROJECT}/accounts:delete`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer owner' }, body: JSON.stringify({ localId: uid })
-      });
-    },
-    // Same as production: find the Auth user with this email, or create one with the email verified.
-    async lookupOrCreateEmailUser(email) {
-      const base = `http://${AUTH_HOST}/identitytoolkit.googleapis.com/v1/projects/${PROJECT}`;
-      const h = { Authorization: 'Bearer owner', 'Content-Type': 'application/json' };
-      const look = await fetch(`${base}/accounts:lookup`, { method: 'POST', headers: h, body: JSON.stringify({ email: [email] }) });
-      if (look.ok) { const d = await look.json(); if (d.users && d.users[0]) return d.users[0].localId; }
-      const localId = 'usr_' + (await sha256Hex(email)).slice(0, 24);
-      const mk = await fetch(`${base}/accounts`, { method: 'POST', headers: h, body: JSON.stringify({ localId, email, emailVerified: true }) });
-      if (mk.ok) { const d = await mk.json(); if (d.localId) return d.localId; }
-      return localId;
-    },
+    // Same account logic as production, against the Auth emulator.
+    deleteAuthUser: (uid) => identity.deleteUser(uid),
+    findUserByEmail: (email) => identity.findUserByEmail(email),
+    getAuthUser: (uid) => identity.getUser(uid),
+    lookupOrCreateEmailUser: (email) => identity.lookupOrCreateEmailUser(email),
     async sendEmailCode(email, code) { outbox.push({ email, code, purpose: 'email', at: Date.now() }); }
   };
 }
@@ -68,6 +58,20 @@ export async function signInWithCustomToken(customToken) {
   const d = await r.json();
   if (!d.idToken) throw new Error('custom token sign-in failed: ' + JSON.stringify(d));
   return d.idToken;
+}
+
+/** Email & password sign-up / sign-in against the Auth emulator, as the browser SDK does it. */
+export async function passwordAuth(kind, email, password) {
+  const r = await fetch(idt(kind === 'signup' ? 'accounts:signUp' : 'accounts:signInWithPassword'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password, returnSecureToken: true }) });
+  const d = await r.json();
+  return { ok: r.ok, idToken: d.idToken, uid: d.localId, error: d.error?.message };
+}
+
+/** Creates an Auth emulator user with a chosen uid (admin API). */
+export async function createAuthUser(user) {
+  const r = await fetch(`http://${AUTH_HOST}/identitytoolkit.googleapis.com/v1/projects/${PROJECT}/accounts`, { method: 'POST', headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' }, body: JSON.stringify(user) });
+  if (!r.ok) throw new Error('createAuthUser failed: ' + (await r.text()));
+  return r.json();
 }
 
 /** Creates/signs in an emulator user with a given uid and claims, returns an ID token. */

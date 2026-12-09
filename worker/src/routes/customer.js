@@ -1,4 +1,4 @@
-// Customer-facing endpoints: catalog, COD order placement, confirmation, cancellation, delivery code, account.
+// Customer-facing endpoints: catalog, COD order placement, cancellation, delivery code, account and profile.
 import { json } from '../app.js';
 import { fail, cleanText, phone10, money, newId, humanOrderId, isSafeKey, requireKey, randomHex, openString } from '../lib/util.js';
 import { orderUpdate, loadOrder, restoreStock, CUSTOMER_CANCELLABLE, FINAL_STATUSES, poolEntry } from '../lib/orders.js';
@@ -49,12 +49,35 @@ export function customerRoutes(api) {
   api.post('/api/cancel-order', cancelOrder);
   api.post('/api/order/delivery-code', viewDeliveryCode);
   api.post('/api/account/delete', deleteAccount);
+  api.post('/api/account/profile/sync', syncProfile);
   api.post('/api/record-offer-open', async (ctx) => {
     const u = ctx.requireUser();
     const offerId = requireKey(ctx.body.offerId, 'offerId');
     await ctx.db.put(`users/${u.uid}/offerHistory/${offerId}/openedAt`, new Date(ctx.nowMs).toISOString());
     return json({ success: true });
   });
+}
+
+const LOGIN_METHOD = { 'google.com': 'google', password: 'password', custom: 'email_otp' };
+
+/**
+ * Called by the store after every sign-in. Creates the customer profile the first time and keeps
+ * email / last sign-in up to date. Only the profile fields below are touched: addresses, cart,
+ * notification choices and orders are never overwritten.
+ */
+async function syncProfile(ctx) {
+  const u = ctx.requireUser();
+  await rateLimit(ctx, 'profile-sync', u.uid, 60, 3600);
+  const profile = await ctx.db.get(`users/${u.uid}/profile`);
+  const nowIso = new Date(ctx.nowMs).toISOString();
+  const patch = { uid: u.uid, lastLoginAt: nowIso, updatedAt: nowIso, loginMethod: LOGIN_METHOD[u.signInProvider] || u.signInProvider || 'unknown' };
+  if (u.email) { patch.email = String(u.email).toLowerCase().slice(0, 120); patch.emailVerified = u.emailVerified === true; }
+  if (!profile) { patch.createdAt = nowIso; patch.role = 'customer'; }
+  const name = cleanText(ctx.body.name, 60);
+  if (name.length >= 2 && !(profile && profile.name)) patch.name = name;
+  await ctx.db.patch(`users/${u.uid}/profile`, patch);
+  if (!profile) await ctx.audit('CUSTOMER_REGISTERED', { actorRole: 'customer', details: `uid ${u.uid} via ${patch.loginMethod}` });
+  return json({ success: true, created: !profile, profile: { ...(profile || {}), ...patch } });
 }
 
 async function createOrder(ctx) {
