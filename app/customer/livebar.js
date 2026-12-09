@@ -14,7 +14,8 @@ export const STEP_ICON = { pending_confirmation: 'clock', placed: 'receipt', acc
 const last = new Map(); // order key -> last status seen
 const flash = new Map(); // order key -> time until which a finished order stays on the bar
 let primed = false, timer = null, slide = 0, sig = '';
-const drawn = new Map(); // order key -> status on the card now, to pulse a card whose step changed
+const drawn = new Map(); // order key -> step on the card now, to pulse a card whose step changed
+const step = (o) => `${o.status}:${o.arrivedAt ? 1 : 0}`;
 
 /** Call with the customer's orders every time the listener fires. */
 export function liveOrders(orders) {
@@ -105,14 +106,17 @@ export function renderLiveBar() {
   }
   sig = nextSig;
   const multi = list.length > 1;
+  // An order whose step just changed comes into view, so the customer sees what changed.
+  const changed = list.findIndex(o => drawn.has(o._key) && drawn.get(o._key) !== step(o));
+  if (changed >= 0) slide = changed;
   slide = Math.max(0, Math.min(slide, list.length - 1));
   const wasHidden = bar.hidden;
   bar.hidden = false;
   bar.innerHTML = `${multi ? `<div class="lb-head"><span>${esc(t('lbMany', list.length))}</span><span class="lb-dots" aria-hidden="true">${list.map((_, i) => `<i class="${i === slide ? 'on' : ''}"></i>`).join('')}</span></div>` : ''}
     <div class="lb-track"${multi ? ` role="group" aria-roledescription="carousel" aria-label="${esc(t('lbMany', list.length))}"` : ''}>${list.map((o, i) => card(o, i, list.length)).join('')}</div>`;
   if (wasHidden) { bar.classList.remove('pop-in'); void bar.offsetWidth; bar.classList.add('pop-in'); }
-  else for (const o of list) if (drawn.has(o._key) && drawn.get(o._key) !== o.status) bar.querySelector(`.lb-card[data-key="${CSS.escape(o._key)}"]`)?.classList.add('bump');
-  drawn.clear(); for (const o of list) drawn.set(o._key, o.status);
+  else for (const o of list) if (drawn.has(o._key) && drawn.get(o._key) !== step(o)) bar.querySelector(`.lb-card[data-key="${CSS.escape(o._key)}"]`)?.classList.add('bump');
+  drawn.clear(); for (const o of list) drawn.set(o._key, step(o));
   document.body.style.setProperty('--lb-h', `${bar.offsetHeight}px`);
   const track = bar.querySelector('.lb-track');
   if (multi) {
