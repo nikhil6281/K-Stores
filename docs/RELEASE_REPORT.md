@@ -9,6 +9,12 @@ Branch: `claude/vigilant-brahmagupta-phjxwt`, merged into `main`.
 - Cloud Functions: not deployed. Billing is off for the Firebase project, so functions cannot run there; the API sends order notifications.
 - Live check: `node tests/smoke-live.mjs` passes (store, search, cart, checkout, worker and admin portals, policy pages). Real orders still need a sign-in test by the owner.
 
+## Update: Android app ready for Google Play; privacy policy (published 2026-12-09)
+
+- Website: `gh-pages` commit `1932c92` (previous `52f5d43`); service worker cache `sri-sai-v35`. The privacy policy has a new "Android app" section (permissions asked only on use, no ads or tracking, children). The website itself is otherwise unchanged; the new app-only code (phone notifications, Back button, no service worker in the app) does nothing in a browser.
+- Android: signed bundle `sri-sai-1.0.0-1.aab` (version code 1) and upload key handed to the owner; see `docs/play-store/README.md`. Firebase Android app `com.SriSai.app` registered with the upload key's fingerprints; the Play App Signing fingerprints are added after the first upload.
+- Live check: `node tests/smoke-live.mjs` passes.
+
 ## Update: Redesign batch 3 — worker and admin panels, performance (deployed 2026-12-09)
 
 - API: Worker version `b375d482-59a3-4674-8766-881fe7916f58`. Roll back to the previous version `d4e7f878-f932-420b-8f3a-71a1299df94c` with `npx wrangler rollback` in `worker/`.
