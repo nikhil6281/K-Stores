@@ -9,6 +9,18 @@ Branch: `claude/vigilant-brahmagupta-phjxwt`, merged into `main`.
 - Cloud Functions: not deployed. Billing is off for the Firebase project, so functions cannot run there; the API sends order notifications.
 - Live check: `node tests/smoke-live.mjs` passes (store, search, cart, checkout, worker and admin portals, policy pages). Real orders still need a sign-in test by the owner.
 
+## Update: Redesign batch 1 — storefront, cart and admin marketing (deployed 2026-12-09)
+
+- API: Worker version `6d538ad8-8415-467f-93e0-70bc541bc728`. Roll back to the previous version `e752aaa0-1e06-4308-bb22-2844c9c3edb3` with `npx wrangler rollback` in `worker/`.
+- Database rules: published from `database.rules.json`. The change only adds rules (deals, banners, coupons, coupon redemptions, order counters, stock alerts, product sizes and descriptions, wishlist, new settings); no existing rule was removed or tightened. The rules and a full database export from just before (27 products, 129 orders, 11 customers, 4 staff, 13 categories) were saved outside the repository.
+- Website: `gh-pages` commit `327b398` (source `ddce3ab`). The previous build is `1fafea8`. The service worker cache is now `sri-sai-v32`.
+- `main`: fast-forwarded from `2d06865` to `ddce3ab`.
+- Android: the project is synced (`npx cap sync android`); the app needs a new build and upload to show the redesign.
+- Live checks passed: `node tests/smoke-live.mjs` (store, search, size-aware add to cart, cart with bill and cash/UPI on delivery, Google sign-in prompt, worker and admin portals, policy pages), with no page errors.
+- Product photos linked from other websites could not be loaded from the test machine (its network blocks those hosts); the store's uploaded photos load. A photo that fails to load now shows the category icon instead of a broken image.
+- Owner to check after release: Admin → Settings → "Checkout & store front" (delivery time shown, tips on by default at ₹10/20/30, handling fee ₹0, low-stock level 5); add banners, deals and coupons in Admin → Marketing.
+- What changed: see `docs/REDESIGN_PLAN.md` (batch 1) and the commits `5a2ab68`, `15643ac`, `0e180fd`, `ddce3ab`.
+
 ## Update: Continue with Google only (deployed 2026-12-09)
 
 - API: Worker version `e752aaa0-1e06-4308-bb22-2844c9c3edb3`. Roll back to the previous version `67284605-a8e5-4bb5-8cf8-d2b6fc79c164` (same code as `7cb8a126`) with `npx wrangler rollback` in `worker/`.
