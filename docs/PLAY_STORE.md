@@ -28,7 +28,7 @@ Play requires account deletion both inside the app and through a web link.
 |---|---|---|---|
 | Name | Yes | App functionality (delivery) | Required to order |
 | Phone number | Yes | Order updates, delivery contact | Required to order |
-| Email address | Yes | Account login (Google, password or email code), account management | Required |
+| Email address | Yes | Account login (Continue with Google), account management | Required |
 | Physical address | Yes | Delivery | Required to order |
 | Precise location | Only when the customer taps "Use my location" on an address | Delivery | Optional. Kept with the saved address until the customer deletes it; removed from orders 30 days after delivery and when the account is deleted |
 | Purchase history | Yes | App functionality, accounts | Required |
@@ -38,7 +38,7 @@ Play requires account deletion both inside the app and through a web link.
 
 Use these answers for the rest of the form:
 
-- **Shared with third parties:** No. No SMS or WhatsApp provider is used. Firebase (Google), Cloudflare and Resend process data on the store's behalf as service providers, which Play counts as not "sharing".
+- **Shared with third parties:** No. No SMS or WhatsApp provider is used. Firebase (Google) and Cloudflare process data on the store's behalf as service providers, which Play counts as not "sharing".
 - **Payment information:** Not collected. Payment happens at the door. The app stores only the amount, the method (cash or UPI), the cash given and change returned, and a UPI transaction reference if the worker enters one.
 - **Encrypted in transit:** Yes (HTTPS).
 - **Users can request deletion:** Yes, with the link from section 2.
@@ -51,8 +51,8 @@ Use these answers for the rest of the form:
 - **Privacy policy:** `https://srisaistores.in/privacy-policy.html`, also linked from the app's Account screen.
 - **Contact:** the email and phone in the listing must match `contact-us.html`.
   - Support and grievance email on the site: `nickeygonu@gmail.com`, shown alongside the older `@srisai.in` addresses. Use `nickeygonu@gmail.com` as the Play Console contact email.
-- **Reviewer access.** No special login is needed: the reviewer can create their own account in the app with any email and a password. In Play Console → App access, say so (for example: "Tap Log in → Create an account, enter a name, any email address and a password of at least 8 characters"). Delete reviewer test orders afterwards.
-- **Google sign-in in the app** needs the Play App Signing SHA-1 in Firebase before release; see `docs/AUTH_SETUP.md` step 3.
+- **Reviewer access.** The store can be browsed without signing in. Ordering needs Continue with Google, and any Google account works; a new account is created on first sign-in. In Play Console → App access, say so (for example: "Tap Log in → Continue with Google and pick any Google account"). If Play asks for a login anyway, create a separate Google account for reviewers and give its details only in that form. Delete reviewer test orders afterwards.
+- **Google sign-in in the app** needs the Play App Signing SHA-1 in Firebase before release; see `docs/AUTH_SETUP.md` step 2.
 - **Financial features declaration:** answer that the app has no in-app payments. Orders are paid on delivery. There is no wallet, credit or loan.
 - **Content rating, target audience (not children) and news app (no):** Owner fills these in.
 

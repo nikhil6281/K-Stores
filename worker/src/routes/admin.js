@@ -159,7 +159,7 @@ export function adminRoutes(api) {
     const p10 = b.phone ? phone10(b.phone) : '';
     if (b.phone && !p10) fail(400, 'INVALID_PHONE', 'Enter a valid 10-digit mobile number.');
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail(400, 'INVALID_EMAIL', 'Enter a valid email.');
-    if (!email) fail(400, 'EMAIL_REQUIRED', 'Enter the staff member\'s email (they sign in with Google, a password or an email code).');
+    if (!email) fail(400, 'EMAIL_REQUIRED', 'Enter the staff member\'s Google account email (they sign in with Continue with Google).');
     let uid = b.uid ? requireKey(b.uid, 'staff id') : null;
     if (uid) {
       const existing = await ctx.db.get(`staff/${uid}`);
@@ -223,13 +223,13 @@ export function adminRoutes(api) {
     if (!p10) fail(400, 'INVALID_PHONE', 'Enter the customer\'s 10-digit mobile number.');
     const oldUid = requireKey(ctx.body.oldUid, 'oldUid');
     const email = cleanText(ctx.body.email, 120).toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) fail(400, 'INVALID_EMAIL', 'Enter the email the customer now signs in with.');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) fail(400, 'INVALID_EMAIL', 'Enter the customer\'s Google account email.');
     const reason = cleanText(ctx.body.reason, 200);
     if (reason.length < 3) fail(400, 'REASON_REQUIRED', 'Enter a short reason for the audit log.');
     const old = (await oldAccountsFor(ctx, p10)).find(a => a.uid === oldUid);
     if (!old) fail(404, 'OLD_ACCOUNT_NOT_FOUND', 'No old phone account with this number was found.');
     const targetUid = ctx.findUserByEmail ? await ctx.findUserByEmail(email) : null;
-    if (!targetUid) fail(404, 'NEW_ACCOUNT_NOT_FOUND', 'No account uses this email yet. Ask the customer to sign in once with it (Google or email), then try again.');
+    if (!targetUid) fail(404, 'NEW_ACCOUNT_NOT_FOUND', 'No account uses this email yet. Ask the customer to sign in once with Continue with Google, then try again.');
     if (targetUid === oldUid) fail(400, 'SAME_ACCOUNT', 'That is the same account.');
 
     const [oldUser, target, orders] = await Promise.all([

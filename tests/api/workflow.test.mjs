@@ -2,132 +2,52 @@
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { fresh, call, tok, db, lastEmailCode, deliveryCode, customerToken, cartBody, placeOrder, readyAtDoor, clockTick, CUSTOMER, CUSTOMER_B, getApp, signInWithCustomToken, passwordAuth, createAuthUser } from './helpers.mjs';
+import { fresh, call, tok, db, deliveryCode, customerToken, cartBody, placeOrder, readyAtDoor, clockTick, CUSTOMER, CUSTOMER_B, getApp, googleSignIn } from './helpers.mjs';
 
 before(fresh);
 
-// ---------------- Sign-in (Firebase Auth: Google, email & password, email code) ----------------
-const otpRec = async (email) => Object.values((await db.get('emailOtps')) || {}).find(r => r.email === email) || null;
+// ---------------- Sign-in (Continue with Google only) ----------------
 const legacyPhoneUid = (p10) => 'usr_p_' + createHash('sha256').update(`91${p10}`).digest('hex').slice(0, 20);
 
-test('customer email code: 6 digits, 5-minute expiry, 60-second resend cooldown, single use, account created', async () => {
+test('first Google sign-in creates the customer profile once and never touches addresses, cart or orders', async () => {
   await db.remove('rateLimits');
-  const email = 'asha.customer@example.com';
-  const s1 = await call('/api/auth/email-otp/send', { body: { email: 'Asha.Customer@Example.com ', portal: 'customer' } });
-  assert.equal(s1.status, 200); assert.equal(s1.data.expiresInSec, 300); assert.equal(s1.data.resendInSec, 60);
-  const code = lastEmailCode(email);
-  assert.match(code, /^\d{6}$/, 'email is normalised and a 6-digit code is sent');
-  const rec = await otpRec(email);
-  assert.ok(rec.hash && rec.salt && !JSON.stringify(rec).includes(code), 'only a salted hash is stored');
-  assert.equal(rec.expiresAt - rec.createdAt, 5 * 60000);
-  const again = await call('/api/auth/email-otp/send', { body: { email, portal: 'customer' } });
-  assert.equal(again.status, 429); assert.equal(again.data.code, 'RESEND_TOO_SOON');
-  assert.ok(again.data.retryAfterSec > 0 && again.data.retryAfterSec <= 60);
-  assert.equal(lastEmailCode(email), code, 'no new code during the cooldown');
-  const v = await call('/api/auth/email-otp/verify', { body: { email, otp: code } });
-  assert.equal(v.status, 200); assert.equal(v.data.created, true); assert.ok(v.data.customToken);
-  const idToken = await signInWithCustomToken(v.data.customToken);
-  assert.ok(idToken, 'the custom token signs in');
-  assert.equal(await otpRec(email), null, 'code removed after use');
-  assert.equal((await call('/api/auth/email-otp/verify', { body: { email, otp: code } })).data.code, 'CODE_EXPIRED', 'a code works once');
-  // A later code for the same email signs in to the same account.
-  clockTick(61000);
-  await call('/api/auth/email-otp/send', { body: { email, portal: 'customer' } });
-  const v2 = await call('/api/auth/email-otp/verify', { body: { email, code: lastEmailCode(email) } });
-  assert.equal(v2.status, 200); assert.equal(v2.data.uid, v.data.uid); assert.equal(v2.data.created, false);
-});
-
-test('email code: wrong-code attempt limit and expiry', async () => {
-  await db.remove('rateLimits');
-  const email = 'ravi.wrong@example.com';
-  await call('/api/auth/email-otp/send', { body: { email, portal: 'customer' } });
-  const code = lastEmailCode(email);
-  const wrong = code === '000000' ? '111111' : '000000';
-  for (let left = 4; left >= 1; left--) {
-    const r = await call('/api/auth/email-otp/verify', { body: { email, otp: wrong } });
-    assert.equal(r.status, 400); assert.equal(r.data.code, 'INCORRECT_CODE'); assert.equal(r.data.attemptsLeft, left);
-  }
-  const fifth = await call('/api/auth/email-otp/verify', { body: { email, otp: wrong } });
-  assert.equal(fifth.status, 429); assert.equal(fifth.data.code, 'TOO_MANY_ATTEMPTS');
-  assert.equal((await call('/api/auth/email-otp/verify', { body: { email, otp: code } })).data.code, 'CODE_EXPIRED', 'the right code no longer works');
-  // Expiry after 5 minutes
-  clockTick(61000);
-  await call('/api/auth/email-otp/send', { body: { email, portal: 'customer' } });
-  clockTick(5 * 60000 + 1000);
-  assert.equal((await call('/api/auth/email-otp/verify', { body: { email, otp: lastEmailCode(email) } })).data.code, 'CODE_EXPIRED');
-  assert.equal((await call('/api/auth/email-otp/verify', { body: { email, otp: '12ab' } })).data.code, 'INVALID_FORMAT');
-  assert.equal((await call('/api/auth/email-otp/send', { body: { email: 'not-an-email', portal: 'customer' } })).data.code, 'INVALID_EMAIL');
-});
-
-test('staff portal: codes go only to staff emails, with the same reply either way', async () => {
-  await db.remove('rateLimits');
-  const outsider = await call('/api/auth/email-otp/send', { body: { email: 'random.person@example.com', portal: 'staff' } });
-  const staffEmail = 'suresh.rider@example.com';
-  await db.put('staff/w_suresh/email', staffEmail);
-  const staffer = await call('/api/auth/email-otp/send', { body: { email: staffEmail, portal: 'staff' } });
-  assert.equal(outsider.status, 200); assert.equal(staffer.status, 200);
-  assert.deepEqual(outsider.data, staffer.data, 'no way to tell staff emails apart');
-  assert.equal(lastEmailCode('random.person@example.com'), undefined);
-  assert.match(lastEmailCode(staffEmail), /^\d{6}$/);
-  // The old staff path is an alias for the staff portal.
-  assert.equal((await call('/api/send-email-otp', { body: { email: 'other.random@example.com' } })).status, 200);
-  assert.equal(lastEmailCode('other.random@example.com'), undefined);
-});
-
-test('email code proves ownership: a password someone else set on an unverified account is removed', async () => {
-  await db.remove('rateLimits');
-  const email = 'victim@example.com';
-  const squat = await passwordAuth('signup', email, 'attacker-pass-1');
-  assert.ok(squat.ok, 'someone registers the email first with a password (unverified)');
-  await call('/api/auth/email-otp/send', { body: { email, portal: 'customer' } });
-  const v = await call('/api/auth/email-otp/verify', { body: { email, otp: lastEmailCode(email) } });
-  assert.equal(v.status, 200); assert.equal(v.data.uid, squat.uid, 'same account (one account per email)');
-  assert.equal((await passwordAuth('signin', email, 'attacker-pass-1')).ok, false, 'the squatter password no longer works');
-  // A verified Google-style account keeps its uid, so its orders stay together.
-  await createAuthUser({ localId: 'usr_google_keep', email: 'keeper@example.com', emailVerified: true });
-  clockTick(61000);
-  await call('/api/auth/email-otp/send', { body: { email: 'keeper@example.com', portal: 'customer' } });
-  const k = await call('/api/auth/email-otp/verify', { body: { email: 'keeper@example.com', otp: lastEmailCode('keeper@example.com') } });
-  assert.equal(k.data.uid, 'usr_google_keep'); assert.equal(k.data.created, false);
-});
-
-test('profile sync creates the customer profile once and never touches addresses, cart or orders', async () => {
-  await db.remove('rateLimits');
-  const pw = await passwordAuth('signup', 'meena.pw@example.com', 'good-pass-123');
-  assert.ok(pw.ok);
+  const g = await googleSignIn('meena.g@example.com', 'Meena');
   assert.equal((await call('/api/account/profile/sync', { body: {} })).status, 401, 'needs sign-in');
-  const first = await call('/api/account/profile/sync', { token: pw.idToken, body: { name: 'Meena' } });
+  const first = await call('/api/account/profile/sync', { token: g.idToken, body: { name: 'Meena' } });
   assert.equal(first.status, 200); assert.equal(first.data.created, true);
-  let prof = await db.get(`users/${pw.uid}/profile`);
-  assert.equal(prof.name, 'Meena'); assert.equal(prof.role, 'customer'); assert.equal(prof.loginMethod, 'password');
-  assert.equal(prof.email, 'meena.pw@example.com'); assert.equal(prof.emailVerified, false); assert.ok(prof.createdAt);
-  await db.update({ [`users/${pw.uid}/addresses/a1`]: { address: 'Door 1-2, Ramnagar, Anantapur', isDefault: true }, [`users/${pw.uid}/cart`]: '{"prod_milk":2}', [`users/${pw.uid}/profile/phone`]: '9876512345' });
-  const signIn = await passwordAuth('signin', 'meena.pw@example.com', 'good-pass-123');
-  const second = await call('/api/account/profile/sync', { token: signIn.idToken, body: { name: 'Someone Else' } });
+  let prof = await db.get(`users/${g.uid}/profile`);
+  assert.deepEqual([prof.name, prof.role, prof.loginMethod, prof.email, prof.emailVerified], ['Meena', 'customer', 'google', 'meena.g@example.com', true]);
+  assert.ok(prof.createdAt);
+  await db.update({ [`users/${g.uid}/addresses/a1`]: { address: 'Door 1-2, Ramnagar, Anantapur', isDefault: true }, [`users/${g.uid}/cart`]: '{"prod_milk":2}', [`users/${g.uid}/profile/phone`]: '9876512345' });
+  const again = await googleSignIn('meena.g@example.com', 'Someone Else');
+  assert.equal(again.uid, g.uid, 'same Google account, same uid');
+  const second = await call('/api/account/profile/sync', { token: again.idToken, body: { name: 'Someone Else' } });
   assert.equal(second.data.created, false);
-  prof = await db.get(`users/${pw.uid}/profile`);
+  prof = await db.get(`users/${g.uid}/profile`);
   assert.equal(prof.name, 'Meena', 'an existing name is kept'); assert.equal(prof.phone, '9876512345'); assert.equal(prof.createdAt, first.data.profile.createdAt);
-  assert.equal((await db.get(`users/${pw.uid}/addresses/a1`)).address, 'Door 1-2, Ramnagar, Anantapur');
-  assert.equal(await db.get(`users/${pw.uid}/cart`), '{"prod_milk":2}');
-  const audit = Object.values(await db.get('audit') || {}).filter(a => a.action === 'CUSTOMER_REGISTERED' && String(a.details).includes(pw.uid));
+  assert.equal((await db.get(`users/${g.uid}/addresses/a1`)).address, 'Door 1-2, Ramnagar, Anantapur');
+  assert.equal(await db.get(`users/${g.uid}/cart`), '{"prod_milk":2}');
+  const audit = Object.values(await db.get('audit') || {}).filter(a => a.action === 'CUSTOMER_REGISTERED' && String(a.details).includes(g.uid));
   assert.equal(audit.length, 1, 'registered once');
 });
 
-test('phone, PIN and WhatsApp sign-in are gone; non-staff accounts get "Unauthorized access"', async () => {
-  for (const p of ['/api/auth/phone/check', '/api/auth/phone/login', '/api/auth/whatsapp/send-otp', '/api/auth/whatsapp/verify-otp', '/api/send-otp', '/api/verify-otp']) {
-    const r = await call(p, { body: { phone: '9876533333', pin: '4826', otp: '123456' } });
+test('phone, PIN, WhatsApp and email-code sign-in are gone; non-staff Google accounts get "Unauthorized access"', async () => {
+  for (const p of ['/api/auth/phone/check', '/api/auth/phone/login', '/api/auth/whatsapp/send-otp', '/api/auth/whatsapp/verify-otp', '/api/send-otp', '/api/verify-otp',
+    '/api/auth/email-otp/send', '/api/auth/email-otp/verify', '/api/send-email-otp', '/api/verify-email-otp']) {
+    const r = await call(p, { body: { phone: '9876533333', pin: '4826', email: 'a@example.com', otp: '123456' } });
     assert.equal(r.status, 410, p); assert.equal(r.data.code, 'LOGIN_CHANGED');
   }
   assert.equal((await call('/api/admin/customer/reset-pin', { token: await tok('owner_demo'), body: { phone: '9876533333', reason: 'x' } })).status, 404);
   for (const p of ['/api/order/confirm-otp', '/api/order/resend-confirmation-otp']) assert.equal((await call(p, { body: {} })).status, 404, p);
-  const cust = await call('/api/worker/verify-staff', { token: await customerToken(), body: {} });
+  const g = await googleSignIn('just.a.customer@example.com', 'Customer');
+  const cust = await call('/api/worker/verify-staff', { token: g.idToken, body: {} });
   assert.equal(cust.status, 403); assert.equal(cust.data.code, 'UNAUTHORIZED'); assert.match(cust.data.error, /Unauthorized access/);
   // A phone-only token cannot claim a staff invite that has the same phone number.
   await call('/api/admin/staff/save', { token: await tok('owner_demo'), body: { name: 'Phone Rider', email: 'phone.rider@example.com', phone: '9876544444', roleKey: 'delivery' } });
   assert.equal((await call('/api/worker/verify-staff', { token: await tok(legacyPhoneUid('9876544444')), body: {} })).status, 403);
 });
 
-test('owner links an old phone-only account to the customer\'s new email account', async () => {
+test('owner links an old phone-only account to the customer\'s Google account', async () => {
   await db.remove('rateLimits');
   const p10 = '9876566666';
   const oldUid = legacyPhoneUid(p10);
@@ -136,10 +56,9 @@ test('owner links an old phone-only account to the customer\'s new email account
   const body = cartBody(); body.customer.phone = p10;
   const o = await call('/api/create-order', { token: oldTok, body });
   assert.equal(o.status, 200);
-  // The customer signs in once with their email (new account).
-  await call('/api/auth/email-otp/send', { body: { email: 'lakshmi.new@example.com', portal: 'customer' } });
-  const v = await call('/api/auth/email-otp/verify', { body: { email: 'lakshmi.new@example.com', otp: lastEmailCode('lakshmi.new@example.com') } });
-  const newUid = v.data.uid;
+  // The customer signs in once with Google (new account).
+  const g = await googleSignIn('lakshmi.new@example.com', 'Lakshmi');
+  const newUid = g.uid;
   await db.update({ [`users/${newUid}/addresses/home`]: { address: 'Flat 2, New Colony, Anantapur', isDefault: true } });
   // Only the owner or an admin may do this.
   for (const who of ['m_kiran', 'w_suresh']) assert.equal((await call('/api/admin/customer/find-old-accounts', { token: await tok(who), body: { phone: p10 } })).status, 403, who);
@@ -499,13 +418,10 @@ test('admin assignment respects roles; staff management blocks privilege escalat
   assert.equal(adm.status, 200);
   const w = await call('/api/admin/staff/save', { token: owner, body: { name: 'New Rider', email: 'rider13@example.com', phone: '9000000013', roleKey: 'delivery' } });
   assert.equal(w.status, 200);
-  // New rider signs in with an email code -> invite gets linked
-  await db.remove('rateLimits');
-  assert.equal((await call('/api/send-email-otp', { body: { email: 'rider13@example.com' } })).status, 200);
-  const ev = await call('/api/verify-email-otp', { body: { email: 'rider13@example.com', otp: lastEmailCode('rider13@example.com') } });
-  assert.equal(ev.status, 200);
-  const riderUid = ev.data.uid;
-  const v = await call('/api/worker/verify-staff', { token: await tok(riderUid), body: {} });
+  // New rider signs in with Google using that email -> invite gets linked
+  const rider = await googleSignIn('rider13@example.com', 'New Rider');
+  const riderUid = rider.uid;
+  const v = await call('/api/worker/verify-staff', { token: rider.idToken, body: {} });
   assert.equal(v.status, 200); assert.equal(v.data.role, 'delivery');
   assert.equal((await db.get(`staff/${riderUid}`)).roleKey, 'delivery');
   // A second account with the same email cannot reuse the invite, and a phone-only token links nothing

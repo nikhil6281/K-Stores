@@ -39,7 +39,7 @@ npm run dev
 
 Then open http://127.0.0.1:5173/?emu=1. Add `?emu=1` to the worker and admin URLs too.
 
-Sign in with an email and password, an email code or Google (the Auth emulator shows a test account picker). Email sign-in codes appear at http://127.0.0.1:8787/__dev/outbox?phone=name@example.com (this route exists only in the local dev API, never in the deployed Worker). Firebase setup, Resend and Android steps for going live are in `docs/AUTH_SETUP.md`. The seed creates sample products; set a store UPI ID in admin Settings to try UPI payments.
+Sign in with Continue with Google (the Auth emulator shows a test account picker where you can add any test account). Firebase and Android steps for going live are in `docs/AUTH_SETUP.md`. The seed creates sample products; set a store UPI ID in admin Settings to try UPI payments.
 
 ## Test
 

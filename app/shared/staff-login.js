@@ -1,5 +1,5 @@
 // Staff sign-in shared by the worker (/worker) and admin (/admin) portals.
-// Google, email & password, or a 6-digit email code (see auth-ui.js). There is no public sign-up:
+// Continue with Google only (see auth-ui.js). There is no public sign-up:
 // the server decides who is staff, and each portal decides which staff roles it accepts.
 // Anyone else is signed out at once and shown "Unauthorized access".
 import { auth, NATIVE, onAuthStateChanged, signOut, getRedirectResult } from './firebase.js';

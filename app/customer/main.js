@@ -1,7 +1,7 @@
 // Sri Sai customer storefront.
 import '../shared/base.css';
 import './customer.css';
-import { app, auth, db, API_BASE, EMULATOR, NATIVE, onAuthStateChanged, signOut, getRedirectResult, sendEmailVerification, ref, onValue, get, query, orderByChild, equalTo, update, set, push, remove } from '../shared/firebase.js';
+import { app, auth, db, API_BASE, EMULATOR, NATIVE, onAuthStateChanged, signOut, getRedirectResult, ref, onValue, get, query, orderByChild, equalTo, update, set, push, remove } from '../shared/firebase.js';
 import { api, ApiFailure, $, $$, esc, rupees, h, toast, sheet, confirmDialog, busy, watchNetwork, debounce, newRequestId, STATUS_STEPS, STATUS_LABEL, itemsOf, orderMs, fmtDateTime, closeTopSheet } from '../shared/core.js';
 import { STR } from './i18n.js';
 import { haptic, btnSuccess, pop, installTactile } from '../shared/tactile.js';
@@ -338,9 +338,8 @@ function accountView() {
   if (!S.authReady) return authPending();
   const nm = S.profile?.name || S.user?.displayName || '';
   const phone = S.profile?.phone || '';
-  const needsVerify = S.user && !S.user.emailVerified && S.user.providerData.some(p => p.providerId === 'password');
   return `<section class="section">
-    <div class="card">${S.user ? `<div class="acct-head"><div class="avatar">${esc((nm || 'S').slice(0, 1).toUpperCase())}</div><div class="grow"><div class="strong">${esc(nm || t('hello'))}</div><div class="small muted">${esc(S.user.email || '')}${phone ? `<br>+91 ${esc(phone)}` : ''}</div></div><button class="btn btn-ghost btn-sm" data-act="edit-name">✎</button></div>${needsVerify ? `<div class="notice notice-warn mt">${esc(t('verifyEmail'))} <button class="link-btn" data-act="resend-verify">${esc(t('resendVerify'))}</button></div>` : ''}` : `<div class="acct-head"><div class="avatar">👋</div><div class="grow"><div class="strong">${esc(t('hello'))}, ${esc(t('guest'))}</div><div class="small muted">${esc(t('loginNote'))}</div></div></div><button class="btn btn-primary btn-block mt" data-act="login">${esc(t('login'))}</button>`}</div>
+    <div class="card">${S.user ? `<div class="acct-head"><div class="avatar">${esc((nm || 'S').slice(0, 1).toUpperCase())}</div><div class="grow"><div class="strong">${esc(nm || t('hello'))}</div><div class="small muted">${esc(S.user.email || '')}${phone ? `<br>+91 ${esc(phone)}` : ''}</div></div><button class="btn btn-ghost btn-sm" data-act="edit-name">✎</button></div>` : `<div class="acct-head"><div class="avatar">👋</div><div class="grow"><div class="strong">${esc(t('hello'))}, ${esc(t('guest'))}</div><div class="small muted">${esc(t('loginNote'))}</div></div></div><button class="btn btn-primary btn-block mt" data-act="login">${esc(t('login'))}</button>`}</div>
     <div class="card menu-list">
       ${S.user ? `<button data-act="view" data-view="orders"><span class="i">🧾</span><span class="grow">${esc(t('myOrders'))}</span>›</button><button data-act="addresses"><span class="i">📍</span><span class="grow">${esc(t('addresses'))}</span>›</button>` : ''}
       <button data-act="lang"><span class="i">🌐</span><span class="grow">${esc(t('language'))}</span><span class="muted">${S.lang === 'te' ? 'తెలుగు' : 'English'}</span></button>
@@ -522,17 +521,16 @@ function reorder(key) {
 }
 
 // ---------- Auth ----------
-// Sign-in sheet: Continue with Google, then Email & Password (with sign-up and password reset) or an
-// emailed 6-digit code. See app/shared/auth-ui.js. Profiles are created or updated by syncProfile().
+// Sign-in sheet: Continue with Google (see app/shared/auth-ui.js). New Google accounts get a
+// customer profile through syncProfile(); existing profiles, addresses and orders are kept.
 function openLogin(after) {
   const s = sheet({ title: t('loginTitle'), body: '<div class="lg"></div>' });
   const body = s.body.querySelector('.lg');
   body.appendChild(authCard({
     portal: 'customer', lang: S.lang,
-    onSignedIn: (user, { created, name }) => {
-      if (name) syncProfile(name);
+    onSignedIn: () => {
       s.close();
-      toast(created ? t('welcomeNew') : t('loggedIn'), 'ok');
+      toast(t('loggedIn'), 'ok');
       if (after) setTimeout(after, 300);
     }
   }));
@@ -540,11 +538,8 @@ function openLogin(after) {
 }
 
 // Creates or updates users/{uid}/profile through the API (never touches addresses, cart or orders).
-// Calls are queued so a first sign-in and a sign-up name never race each other.
-let syncQ = Promise.resolve();
 function syncProfile(name) {
-  syncQ = syncQ.then(() => api('/api/account/profile/sync', { body: name ? { name: String(name).slice(0, 60) } : {} })).catch(() => null);
-  return syncQ;
+  return api('/api/account/profile/sync', { body: name ? { name: String(name).slice(0, 60) } : {} }).catch(() => null);
 }
 
 let unsubs = [];
@@ -727,7 +722,6 @@ document.addEventListener('click', (e) => {
     case 'cancel-order': cancelOrder(key); break;
     case 'show-code': showDeliveryCode(el, key); break;
     case 'login': openLogin(); break;
-    case 'resend-verify': busy(el, () => sendEmailVerification(S.user).then(() => toast(t('verifySent'), 'ok', 6000)).catch((err) => toast(authErrorMessage(err, S.lang) || err.message, 'error', 6000))); break;
     case 'logout': confirmDialog(t('logout') + '?', { okText: t('logout') }).then(async (ok) => { if (ok) { await disablePush(true); await signOut(auth); localStorage.removeItem('ss_addr'); setView('home'); } }); break;
     case 'lang': S.lang = S.lang === 'te' ? 'en' : 'te'; localStorage.setItem('ss_lang', S.lang); render(); if (S.user) update(ref(db, `users/${S.user.uid}/profile`), { lang: S.lang }).catch(() => {}); break;
     case 'addresses': pickAddress(); break;

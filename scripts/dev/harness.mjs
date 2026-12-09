@@ -17,7 +17,6 @@ export function adminDb() {
 }
 
 /** Outbox of staff email sign-in codes the API would have sent (visible only to tests / local dev). */
-export const outbox = [];
 
 export function buildDevDeps({ env = {}, now } = {}) {
   return {
@@ -34,17 +33,11 @@ export function buildDevDeps({ env = {}, now } = {}) {
         return { uid: c.sub, email: c.email || '', emailVerified: c.email_verified === true, phone: c.phone_number || '', signInProvider: c.firebase?.sign_in_provider || '' };
       } catch { return null; }
     },
-    async mintCustomToken(uid, claims) {
-      const now = Math.floor(Date.now() / 1000);
-      return `${b64({ alg: 'none', typ: 'JWT' })}.${b64({ iss: 'dev', sub: 'dev', aud: 'https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit', iat: now, exp: now + 3600, uid, claims })}.`;
-    },
     async sendPush() { return { ok: true }; },
     // Same account logic as production, against the Auth emulator.
     deleteAuthUser: (uid) => identity.deleteUser(uid),
     findUserByEmail: (email) => identity.findUserByEmail(email),
-    getAuthUser: (uid) => identity.getUser(uid),
-    lookupOrCreateEmailUser: (email) => identity.lookupOrCreateEmailUser(email),
-    async sendEmailCode(email, code) { outbox.push({ email, code, purpose: 'email', at: Date.now() }); }
+    getAuthUser: (uid) => identity.getUser(uid)
   };
 }
 
@@ -60,11 +53,13 @@ export async function signInWithCustomToken(customToken) {
   return d.idToken;
 }
 
-/** Email & password sign-up / sign-in against the Auth emulator, as the browser SDK does it. */
-export async function passwordAuth(kind, email, password) {
-  const r = await fetch(idt(kind === 'signup' ? 'accounts:signUp' : 'accounts:signInWithPassword'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password, returnSecureToken: true }) });
+/** "Continue with Google" against the Auth emulator (it accepts an unsigned Google ID token). */
+export async function googleSignIn(email, name = 'Test User') {
+  const idToken = JSON.stringify({ sub: 'g-' + email, email, email_verified: true, name });
+  const r = await fetch(idt('accounts:signInWithIdp'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ postBody: `id_token=${encodeURIComponent(idToken)}&providerId=google.com`, requestUri: 'http://localhost', returnSecureToken: true }) });
   const d = await r.json();
-  return { ok: r.ok, idToken: d.idToken, uid: d.localId, error: d.error?.message };
+  if (!d.idToken) throw new Error('google sign-in failed: ' + JSON.stringify(d));
+  return { idToken: d.idToken, uid: d.localId };
 }
 
 /** Creates an Auth emulator user with a chosen uid (admin API). */

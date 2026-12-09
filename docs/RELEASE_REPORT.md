@@ -9,25 +9,23 @@ Branch: `claude/vigilant-brahmagupta-phjxwt`, merged into `main`.
 - Cloud Functions: not deployed. Billing is off for the Firebase project, so functions cannot run there; the API sends order notifications.
 - Live check: `node tests/smoke-live.mjs` passes (store, search, cart, checkout, worker and admin portals, policy pages). Real orders still need a sign-in test by the owner.
 
-## Update: Google, email & password and email-code sign-in (not deployed yet)
+## Update: Continue with Google only (not deployed yet)
 
-- **PIN sign-in removed** from all three portals: screens, API routes (they now answer `410 LOGIN_CHANGED`), the admin PIN reset, the `customerPins` rules and strings.
-- **One sign-in card everywhere:**
-  - Continue with Google at the top, then an "or" divider and Email & Password / Email OTP tabs;
-  - inline errors, loading states and friendly Firebase error messages, in English and Telugu.
-  - The store also has Create account and Forgot password; the staff portals have no sign-up.
-- **Google:** popup on the website (redirect if popups are blocked); the phone's Google account picker in the Android app (`@capacitor-firebase/authentication`).
-- **Email codes:**
-  - 6 digits, sent through Resend; 5-minute expiry with a countdown and a 60-second resend timer;
-  - 5 attempts; at most 5 codes per email per hour; single use; hashed with the server secret.
+- **One sign-in method everywhere:** a single "Continue with Google" button on the store, `/worker` and `/admin`, with a loading state and friendly errors (popup blocked, network, too many tries) in English and Telugu.
+  - Website: Google popup (a full-page redirect only where popups cannot work at all).
+  - Android app: the phone's Google account picker (`@capacitor-firebase/authentication`); needs `google-services.json` and the SHA-1 fingerprints, see `docs/AUTH_SETUP.md`.
+- **Removed:** phone + PIN, email & password (sign-up, sign-in and reset), emailed sign-in codes, the Resend email sending, the custom-token minting, the `customerPins` and `emailOtps` rules and clean-up jobs. The old API paths answer `410 LOGIN_CHANGED` so outdated pages and app copies ask the user to refresh or update.
 - **Access control:**
   - `/worker` (owner, Delivery, Packing) and `/admin` (owner, Admin, Manager, Cashier) sign out anyone else at once and show "Unauthorized access".
   - Nothing of a portal is drawn before the check, including after a refresh.
-- **Customer profile:** created or updated through `/api/account/profile/sync` on every sign-in. It never overwrites addresses, cart or orders.
-- **Old phone accounts:** Admin → Settings → Link an old phone account moves their addresses and orders into the customer's new email account.
-- **Tests:** 43 API and rules tests and 3 browser tests pass against the emulators, with no console errors.
-  - The browser tests cover sign-up with inline errors, wrong password, password reset, email code with expiry and resend timers, unauthorized sign-out on both staff portals, and old-account linking.
-- **Setup and deploy steps:** `docs/AUTH_SETUP.md` covers the Firebase Console, Resend domain DNS, Android SHA-1 and `google-services.json`, staff, deploy order and rollback.
+  - The owner and all current staff accounts are already Google accounts, so nobody loses access.
+- **Customer profile:** created on the first Google sign-in through `/api/account/profile/sync`; it never overwrites addresses, cart or orders. Customers type their mobile number with the delivery address.
+- **Delivery code unchanged:** the worker taps "Reached", the customer reads the 6-digit code in the app (Orders → Show delivery code), the worker enters it to complete the delivery. The owner can re-issue it or approve the delivery with a reason.
+- **Old phone accounts:** Admin → Settings → Link an old phone account moves their addresses and orders into the customer's Google account.
+- **Tests:** 39 API and rules tests and 3 browser tests pass against the emulators, with no console errors.
+  - The browser tests sign in through the real "Continue with Google" button, using an emulator-only stand-in for the Google window (the stand-in cannot run on the live site).
+  - They cover a new customer's first order, a second device with the same account, unauthorized sign-out on both staff portals, a staff invite, the delivery code and old-account linking.
+- **Setup and deploy steps:** `docs/AUTH_SETUP.md` covers the Firebase Console, Android SHA-1 and `google-services.json`, staff, deploy order and rollback.
 
 ## Update: PIN sign-in, floating nav, tactile buttons (deployed 2026-12-08)
 

@@ -1,5 +1,5 @@
-import { devApp, outbox, tokenFor, resetEmulators, adminDb, DB_HOST, NS, signInWithCustomToken, passwordAuth, createAuthUser } from '../../scripts/dev/harness.mjs';
-export { signInWithCustomToken, passwordAuth, createAuthUser, outbox };
+import { devApp, tokenFor, resetEmulators, adminDb, DB_HOST, NS, googleSignIn, createAuthUser } from '../../scripts/dev/harness.mjs';
+export { googleSignIn, createAuthUser };
 import { seed } from '../../scripts/dev/seed.mjs';
 
 export const clock = { offset: 0 };
@@ -14,7 +14,6 @@ export function getApp(env) {
 
 export async function fresh() {
   clock.offset = 0;
-  outbox.length = 0;
   await resetEmulators();
   await seed();
 }
@@ -36,12 +35,6 @@ export async function call(path, { token, body, method, app: a, ip } = {}) {
   const text = await res.text();
   let data; try { data = JSON.parse(text); } catch { data = text; }
   return { status: res.status, data, headers: res.headers };
-}
-
-/** Last email sign-in code the API "sent" (dev outbox). */
-export function lastEmailCode(email) {
-  const m = [...outbox].reverse().find(o => o.email === email);
-  return m && m.code;
 }
 
 /** The delivery code exactly as the customer sees it in the app (Orders → Show delivery code). */

@@ -1,81 +1,56 @@
-# Sign-in setup: Google, email & password, email codes
+# Sign-in setup: Continue with Google only
 
-Phone + PIN sign-in is removed from all three portals. Everyone now signs in with Firebase Authentication:
+All three portals have a single sign-in button: **Continue with Google**. There is no password, no emailed code and no phone PIN, so no email provider (Resend) or SMS/WhatsApp provider is needed.
 
-| Portal | Continue with Google | Email & password | Email code (6 digits) | Create account |
-| --- | --- | --- | --- | --- |
-| Store `/` | Yes | Yes, with "Forgot password?" | Yes | Yes |
-| Worker `/worker` | Yes | Yes, with "Forgot password?" | Yes, staff emails only | No |
-| Admin `/admin` | Yes | Yes, with "Forgot password?" | Yes, staff emails only | No |
+| Portal | Who can get in |
+| --- | --- |
+| Store `/` | Anyone with a Google account. The first sign-in creates their customer account. |
+| Worker `/worker` | The owner, and active staff with the Delivery or Packing role. |
+| Admin `/admin` | The owner, and active staff with the Admin, Manager or Cashier role. |
 
 - **Who gets in.** The API decides who is staff (`/api/worker/verify-staff`):
-  - `/worker` accepts the owner and the Delivery and Packing roles.
-  - `/admin` accepts the owner and the Admin, Manager and Cashier roles.
+  - It checks `admins/{uid}` (owner) and `staff/{uid}` (active, with a `roleKey`) in the Realtime Database.
   - Anyone else is signed out at once and sees "Unauthorized access".
   - Nothing of a portal is drawn until this check passes, including after a page refresh.
-- **Email codes.**
-  - A code lasts 5 minutes. A new code can be requested after 60 seconds.
-  - 5 wrong tries throw the code away. At most 5 codes per email per hour.
-  - Codes are stored only as salted hashes and work once.
-  - On the staff portals, a code is emailed only to staff addresses, but the screen says the same thing either way.
-- **One account per email.**
-  - Google, password and email-code sign-ins with the same email reach the same account, with the same orders and addresses.
-  - If someone created a password account with another person's email and never verified it, the real owner's first email-code sign-in removes that password and signs the other person out.
-- **Customer profile.**
+- **Website:** Google opens in a popup. If the browser cannot open popups at all, the page goes to Google and comes back. If a popup blocker stops it, the card says so.
+- **Android app:** Google blocks its sign-in page inside app WebViews. The app therefore shows the phone's own Google account picker (`@capacitor-firebase/authentication`), then signs in to Firebase with the Google ID token.
+- **Customer profile:**
   - After every sign-in the store calls `/api/account/profile/sync`.
-  - It creates `users/{uid}/profile` the first time: name, email, `role: "customer"`, `createdAt`.
+  - It creates `users/{uid}/profile` the first time: the Google name and email, `role: "customer"`, `createdAt`.
   - Later it updates only `email`, `emailVerified`, `loginMethod` and `lastLoginAt`.
   - Addresses, cart, notification choices and orders are never overwritten.
+  - Customers type their mobile number in the delivery address, because Google does not give it to us.
+- **Delivery code (unchanged):**
+  - When the worker taps "Reached", the API makes a 6-digit code, stored encrypted with `OTP_SEAL_KEY`.
+  - The customer sees it in the app under Orders → "Show delivery code" and tells it to the worker at the door.
+  - The worker types it to complete the delivery.
+  - The owner or an admin can re-issue it, or complete the delivery with a written reason (audit-logged).
+  - No email, SMS or WhatsApp is sent.
 - **Old phone-only accounts** (customers who used phone + PIN or WhatsApp codes) cannot sign in any more. Their data is not deleted. See step 6.
+- **Old sign-in endpoints** (phone PIN, WhatsApp codes, email codes) answer `410 LOGIN_CHANGED` with "Sign-in has changed. Please refresh the page (or update the app) and use Continue with Google."
 
-Steps 1–3 are done by you in the Firebase, Resend and DNS consoles. Steps 4–5 are commands; I can run them once you approve.
+Steps 1–4 are checks and settings you do in the Firebase Console and on your computer. Step 5 is commands; I can run them once you approve.
 
 ---
 
 ## 1. Firebase Console (project `k-store-ae9dd`)
 
-I checked these settings through the Firebase API while preparing this update. They are already correct; just confirm them.
+I checked these settings through the Firebase API while preparing this update.
 
 1. **Authentication → Sign-in method:**
-   - **Email/Password:** enabled. Leave "Email link (passwordless sign-in)" **off**: the 6-digit codes come from our API, not Firebase.
-   - **Google:** enabled. In its settings, check that the "Public-facing name" reads *Sri Sai Stores* and pick your support email.
+   - **Google:** enabled (already). In its settings, check that the "Public-facing name" reads *Sri Sai Stores* and pick your support email.
+   - **Email/Password:** recommended **turn it off** after the deploy. The app no longer uses it.
+     - Turning it off stops anyone from creating a password account in your project through the Firebase API.
+     - It does not remove any account. Everyone who matters (you and all staff) already signs in with Google.
 2. **Authentication → Settings → Authorized domains:**
    - Already lists `srisaistores.in`, `www.srisaistores.in` and `localhost`. Nothing to add.
    - The Android app does not need an entry: it signs in with a Google ID token, not a web popup.
-3. **Authentication → Settings → User account linking:** keep **"Link accounts that use the same email"** (one account per email). The app relies on it.
-4. **Authentication → Settings → User actions:** keep **Email enumeration protection** on.
-   - With it on, a wrong email and a wrong password show the same message. The app says: "Email or password is incorrect…".
-5. **Recommended: Authentication → Settings → Password policy.**
-   - Require at least **8 characters**, with enforcement on.
-   - The app already asks for 8 at sign-up. The policy also covers the "Forgot password" page that Firebase hosts.
-6. **Optional: Authentication → Templates.**
-   - Set the sender name to *Sri Sai Stores* on "Password reset" and "Email address verification".
-   - These emails come from Firebase (`noreply@k-store-ae9dd.firebaseapp.com`), not from Resend.
+3. **Authentication → Settings → User account linking:** keep **"Link accounts that use the same email"** (one account per email).
+4. **Google Cloud Console → APIs & Services → OAuth consent screen** (same project): optional.
+   - Set the app name *Sri Sai Stores*, the support email, and the home page, privacy policy and terms links on `srisaistores.in`.
+   - This changes what people see in the Google window.
 
-## 2. Resend: let sign-in codes reach every customer
-
-**Why:** the API sends email codes through Resend. Without a verified domain, Resend's shared sender only delivers to the Resend account owner's own inbox. Customers would see "We could not send the email right now…".
-
-Google and email & password sign-in work without this step.
-
-1. Sign in at resend.com → **Domains → Add domain** → enter `srisaistores.in`. Pick a region near India from the list Resend offers.
-2. Resend shows DNS records, usually:
-   - an MX and a TXT (SPF) record on the `send` subdomain;
-   - a TXT (DKIM) record named `resend._domainkey`.
-3. Open the DNS settings wherever `srisaistores.in` is managed (your domain registrar or DNS host). Add each record **exactly** as Resend shows it: type, name and value.
-   - **Do not change** the existing records that point the site to GitHub Pages.
-   - Optional but recommended: a TXT record `_dmarc` with value `v=DMARC1; p=none;`.
-4. Back in Resend, click **Verify DNS records**. It can take from a few minutes to a few hours.
-5. When the domain shows **Verified**, tell me. I will set the sender on the API:
-   ```bash
-   cd worker && npx wrangler secret put EMAIL_FROM
-   ```
-   Value: `Sri Sai Stores <no-reply@srisaistores.in>`. `RESEND_API_KEY` is already set.
-6. Test: on srisaistores.in, open Log in → **Email OTP**, and send a code to an email that is not your Resend account's. Check the inbox and the spam folder.
-
-## 3. Android app: native "Continue with Google"
-
-Google blocks its sign-in page inside app WebViews, so the Android app uses the phone's own Google account picker (`@capacitor-firebase/authentication`). The website is unchanged.
+## 2. Android app: native "Continue with Google"
 
 1. Firebase Console → **Project settings → General → Your apps → Add app → Android**:
    - package name `com.SriSai.app`;
@@ -93,6 +68,7 @@ Google blocks its sign-in page inside app WebViews, so the Android app uses the 
 3. **Download `google-services.json`** after adding the fingerprints. Put it at `android/app/google-services.json`.
    - The file is not secret and may be committed.
    - **The Android build fails without it**, because the Google sign-in plugin needs the `default_web_client_id` it provides.
+   - Download it again whenever you add a fingerprint.
 4. Build and open the app:
    ```bash
    npm run build:mobile
@@ -101,24 +77,30 @@ Google blocks its sign-in page inside app WebViews, so the Android app uses the 
 
 `android/variables.gradle` already sets `rgcfaIncludeGoogle = true`, and `capacitor.config.ts` configures the plugin. I could not compile the Android app in my environment (no Android SDK), so this first build is yours to check.
 
-## 4. Staff and owner records
+## 3. Owner and staff
 
-- **Owner:** your current owner account stays as it is (`admins/{your uid} = true`).
-  - Sign in at `/admin` with the same Google account or email you use today.
-  - To add a password, tap "Forgot password?" on the sign-in screen.
-- **Staff:** Admin → **Staff → Add staff**. Enter name, **email** and role.
-  - On their first sign-in at `/worker` (Delivery, Packing) or `/admin` (Admin, Manager, Cashier), with Google or an email code using that exact email, the invite links to their account.
-  - They can then set a password with "Forgot password?".
+- **Owner:** your current owner account stays as it is (`admins/{your uid} = true`). It is already a Google account: sign in at `/admin` with the same Google account.
+- **Staff:** Admin → **Staff → Add staff**. Enter name, their **Google account email (Gmail)** and role.
+  - On their first sign-in at `/worker` (Delivery, Packing) or `/admin` (Admin, Manager, Cashier) with Continue with Google, using that exact email, the invite links to their account.
   - Disabling a staff member blocks them immediately.
+  - Staff who already have accounts keep them: all current staff accounts are Google accounts.
 - **Database rules:** `database.rules.json` keeps the same uid-based structure:
   - `users/{uid}` is readable and writable only by that user;
   - `admins/{uid}` and `staff/{uid}` with `roleKey` control staff access;
-  - all order, money and stock writes go through the API.
-  - The only change is that the `customerPins` block is removed.
+  - all order, money and stock writes go through the API;
+  - everything not listed is denied.
+
+## 4. Before the deploy: quick check on your phone and computer
+
+Nothing to do here until after step 5; it is listed so you know what to try:
+
+- On a computer: srisaistores.in → Log in → Continue with Google.
+- On a phone browser: the same (Chrome may open Google in a new tab, then return).
+- In the Android app: only after step 2 and a new build.
 
 ## 5. Deploy (one short window, store closed if possible)
 
-The old website calls the old PIN endpoints, which the new API answers with "Sign-in has changed. Please refresh…". So deploy the API, rules and site together.
+The current live website still shows PIN sign-in. The new API answers those old screens with "Sign-in has changed. Please refresh…". So deploy the API, rules and site together.
 
 1. **Backups**:
    - export the database (Realtime Database → ⋮ → Export JSON);
@@ -133,20 +115,25 @@ The old website calls the old PIN endpoints, which the new API answers with "Sig
    npx -y firebase-tools@15 deploy --only database --project k-store-ae9dd
    ```
 4. **Website:** build and publish `dist/` to `gh-pages`, as in `docs/DEPLOYMENT.md` step 5. The service worker cache name changes, so installed copies update on their next visit.
-5. **Clean-up:**
-   - back up, then delete the `customerPins` node (one record, no longer used);
-   - keep `OTP_SEAL_KEY`: it still encrypts delivery codes and now also protects email-code hashes.
+5. **Clean-up** (after backups, optional):
+   - delete the `customerPins` and `emailOtps` nodes, if present (no longer used);
+   - delete the Worker secrets `RESEND_API_KEY` and `EMAIL_FROM`, if present (no longer used):
+     ```bash
+     cd worker && npx wrangler secret delete RESEND_API_KEY
+     ```
+   - keep `OTP_SEAL_KEY`: it encrypts delivery codes.
+   - turn off Email/Password in the Firebase Console (step 1).
 6. **Check on the live site:**
-   - create a customer with email & password, place a Pay on Delivery order and see it in Orders;
-   - sign in with an email code (after step 2 of this guide);
-   - sign in to `/worker` and `/admin` with your staff accounts;
-   - try a customer account on `/admin` and see "Unauthorized access".
+   - sign in to the store with Google, place a Pay on Delivery order and see it in Orders;
+   - sign in to `/worker` and `/admin` with your Google account;
+   - try a customer Google account on `/admin` and see "Unauthorized access".
 
 **Rollback**
 - API: `cd worker && npx wrangler rollback` (back to `7cb8a126…`).
 - Site: revert the publish commit on `gh-pages` (back to `a5e9217`).
 - Rules: paste the saved rules into the console and publish.
 - No data is changed by the deploy itself.
+- The rolled-back API also offers staff an emailed code, which needs `RESEND_API_KEY`. So delete that secret only once you are happy with the new version; staff can always use Google.
 
 ## 6. Customers who used phone sign-in
 
@@ -154,11 +141,11 @@ Old phone-only accounts cannot sign in any more. When this update was prepared t
 
 When such a customer contacts the store:
 
-1. Ask them to sign in once on srisaistores.in with their email (Google, password or email code).
+1. Ask them to sign in once on srisaistores.in with Continue with Google.
 2. **Confirm it is really them**, for example by calling back the old number.
 3. Admin → **Settings → Link an old phone account**:
    - enter the old mobile number → **Find old account**;
-   - enter their new sign-in email and a reason → **Move to new account**.
+   - enter their Google account email and a reason → **Move to new account**.
 4. The old addresses, order history, name and phone move into the new account, and the old account is removed. The move is written to the audit log.
 
-The sign-in screen tells these customers what to do: "Used to log in with only your mobile number? Log in with your email, then ask the store to move your old orders and addresses to it."
+The sign-in screen tells these customers what to do: "Used to log in with only your mobile number? Continue with Google, then ask the store to move your old orders and addresses to your Google account."

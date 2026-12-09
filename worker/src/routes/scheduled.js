@@ -1,4 +1,4 @@
-// Cron (every 5 minutes): expire unconfirmed orders, purge stale OTP/rate-limit records, drop old GPS points.
+// Cron (every 5 minutes): expire unconfirmed orders, purge stale rate-limit records, drop old GPS points.
 import { restoreStock, orderUpdate } from '../lib/orders.js';
 
 export async function runScheduled(ctx) {
@@ -15,15 +15,13 @@ export async function runScheduled(ctx) {
       await restoreStock(ctx, o);
     }
   })());
-  // 2. Expired short-lived records.
-  for (const node of ['emailOtps', 'rateLimits']) {
-    jobs.push((async () => {
-      const recs = await ctx.db.query(node, { orderBy: node === 'rateLimits' ? 'exp' : 'expiresAt', endAt: now - 3600000, limitToFirst: 200 });
-      const paths = {};
-      for (const k of Object.keys(recs)) paths[`${node}/${k}`] = null;
-      if (Object.keys(paths).length) await ctx.db.update(paths);
-    })());
-  }
+  // 2. Expired rate-limit records.
+  jobs.push((async () => {
+    const recs = await ctx.db.query('rateLimits', { orderBy: 'exp', endAt: now - 3600000, limitToFirst: 200 });
+    const paths = {};
+    for (const k of Object.keys(recs)) paths[`rateLimits/${k}`] = null;
+    if (Object.keys(paths).length) await ctx.db.update(paths);
+  })());
   // 3. Precise GPS is kept for 30 days after delivery only.
   jobs.push((async () => {
     const cutoff = now - 30 * 86400000;

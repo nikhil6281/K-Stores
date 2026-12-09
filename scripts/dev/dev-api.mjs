@@ -1,18 +1,12 @@
 // Local API server (port 8787) for development against the Firebase emulators. Not deployed.
 import http from 'node:http';
-import { devApp, outbox } from './harness.mjs';
+import { devApp } from './harness.mjs';
 
 const app = devApp();
 const PORT = Number(process.env.API_PORT || 8787);
 
 http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host}`);
-  if (url.pathname === '/__dev/outbox') {
-    const phone = url.searchParams.get('phone');
-    const items = outbox.filter(o => !phone || o.phone10 === phone || o.email === phone);
-    res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
-    return res.end(JSON.stringify(items.slice(-10)));
-  }
   if (url.pathname === '/__dev/cron') {
     await app.scheduled();
     res.writeHead(200, { 'Access-Control-Allow-Origin': '*' });

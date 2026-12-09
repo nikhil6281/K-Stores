@@ -201,13 +201,6 @@
       ".read": false,
       ".write": false
     },
-    "emailOtps": {
-      ".read": false,
-      ".write": false,
-      ".indexOn": [
-        "expiresAt"
-      ]
-    },
     "rateLimits": {
       ".read": false,
       ".write": false,

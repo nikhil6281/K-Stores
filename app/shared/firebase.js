@@ -1,6 +1,6 @@
 // Firebase client setup shared by all portals (modular SDK, bundled by Vite).
 import { initializeApp } from 'firebase/app';
-import { getAuth, initializeAuth, connectAuthEmulator, onAuthStateChanged, signInWithCustomToken, signOut, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signInWithCredential, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, sendEmailVerification, updateProfile, setPersistence, browserLocalPersistence } from 'firebase/auth';
+import { getAuth, initializeAuth, connectAuthEmulator, onAuthStateChanged, signOut, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signInWithCredential, setPersistence, browserLocalPersistence } from 'firebase/auth';
 import { getDatabase, connectDatabaseEmulator, ref, onValue, get, query, orderByChild, equalTo, limitToLast, update, set, push, remove } from 'firebase/database';
 import { initializeAppCheck, ReCaptchaEnterpriseProvider, getToken as getAppCheckToken } from 'firebase/app-check';
 
@@ -45,4 +45,4 @@ export async function appCheckHeader() {
 
 export const API_BASE = EMULATOR ? 'http://127.0.0.1:8787' : (cfg.workerApi || 'https://ra-store-api.chowdarynikhil095.workers.dev');
 
-export { app, onAuthStateChanged, signInWithCustomToken, signOut, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signInWithCredential, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, sendEmailVerification, updateProfile, ref, onValue, get, query, orderByChild, equalTo, limitToLast, update, set, push, remove };
+export { app, onAuthStateChanged, signOut, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signInWithCredential, ref, onValue, get, query, orderByChild, equalTo, limitToLast, update, set, push, remove };

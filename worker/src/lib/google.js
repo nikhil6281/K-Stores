@@ -102,12 +102,3 @@ export async function getServiceAccessToken(env, fetchImpl = fetch) {
   accessTokenCache = { token: data.access_token, exp: now + (data.expires_in || 3600) };
   return accessTokenCache.token;
 }
-
-export async function mintCustomToken(env, uid, claims = {}) {
-  const now = Math.floor(Date.now() / 1000);
-  return signJwt({
-    iss: env.FIREBASE_CLIENT_EMAIL, sub: env.FIREBASE_CLIENT_EMAIL,
-    aud: 'https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit',
-    iat: now, exp: now + 3600, uid, claims
-  }, env.FIREBASE_PRIVATE_KEY);
-}

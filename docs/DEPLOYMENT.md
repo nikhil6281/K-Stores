@@ -1,6 +1,6 @@
 # Sri Sai — Deployment, rollback and configuration
 
-> **Sign-in update (Google, email & password, email codes):** follow `docs/AUTH_SETUP.md` for the Firebase, Resend and Android steps, deploy order and rollback. The steps below are the general deployment reference.
+> **Sign-in update (Continue with Google only):** follow `docs/AUTH_SETUP.md` for the Firebase and Android steps, deploy order and rollback. The steps below are the general deployment reference.
 
 This release changes the API, the database security rules, the three web apps (customer, worker, admin) and the Cloud Functions. **Nothing here deletes or rewrites existing data.** Deploy in the order below. Each step can be rolled back on its own.
 
@@ -15,11 +15,10 @@ This release changes the API, the database security rules, the three web apps (c
 
 See `worker/README.md` → *Secrets*. New in this release:
 
-- `OTP_SEAL_KEY` (required, a long random string; encrypts delivery codes and protects email-code hashes)
-- `RESEND_API_KEY` and `EMAIL_FROM` (email sign-in codes; `EMAIL_FROM` needs a domain verified in Resend)
+- `OTP_SEAL_KEY` (required, a long random string; encrypts delivery codes)
 - `FIREBASE_PROJECT_NUMBER` (only if App Check is enforced)
 
-No longer used, delete after the new API is live: `WHATSAPP_ACCESS_TOKEN`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `REVIEWER_PHONE`, `REVIEWER_OTP`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `OTP_TEST_MODE`, `FIREBASE_DATABASE_AUTH` (any that exist). The database nodes `whatsappOtps` and `orderConfirmationOtps` can be deleted too.
+No longer used, delete after the new API is live: `WHATSAPP_ACCESS_TOKEN`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `REVIEWER_PHONE`, `REVIEWER_OTP`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `OTP_TEST_MODE`, `FIREBASE_DATABASE_AUTH`, `RESEND_API_KEY`, `EMAIL_FROM` (any that exist). The database nodes `whatsappOtps`, `orderConfirmationOtps`, `customerPins` and `emailOtps` can be deleted too, after a backup.
 
 ## 2. Deploy the API first
 
@@ -94,7 +93,7 @@ Then open `android/` in Android Studio, raise `versionCode`, and build a signed 
 
 ## 8. Smoke test on production
 
-1. Customer: sign in (email & password, email code or Google), add 2 items, place a Pay on Delivery order, see it in *Orders*.
+1. Customer: sign in with Continue with Google, add 2 items, place a Pay on Delivery order, see it in *Orders*.
 2. Worker: go on shift, claim the order, tick the packing list, mark packed and out for delivery, mark reached.
 3. Customer: open the order and read the delivery code.
 4. Worker: choose UPI, show the QR (pay a small test amount yourself or cancel instead), tick "Payment successful", enter the delivery code and complete. Also try Cash: enter ₹100 given and check the change shown.

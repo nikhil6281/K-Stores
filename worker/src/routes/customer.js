@@ -58,7 +58,7 @@ export function customerRoutes(api) {
   });
 }
 
-const LOGIN_METHOD = { 'google.com': 'google', password: 'password', custom: 'email_otp' };
+const LOGIN_METHOD = { 'google.com': 'google' };
 
 /**
  * Called by the store after every sign-in. Creates the customer profile the first time and keeps

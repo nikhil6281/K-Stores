@@ -119,10 +119,10 @@ async function makeSigner() {
 test('production verifier rejects forged, tampered, expired and foreign tokens', async () => {
   const { sign, fetchImpl } = await makeSigner();
   const now = Math.floor(Date.now() / 1000);
-  const good = { aud: 'k-store-ae9dd', iss: 'https://securetoken.google.com/k-store-ae9dd', sub: 'abc', iat: now - 10, exp: now + 3600, auth_time: now - 10, email: 'asha@example.com', email_verified: true, firebase: { sign_in_provider: 'password' }, ssPhone: '+919876500001' };
+  const good = { aud: 'k-store-ae9dd', iss: 'https://securetoken.google.com/k-store-ae9dd', sub: 'abc', iat: now - 10, exp: now + 3600, auth_time: now - 10, email: 'asha@example.com', email_verified: true, firebase: { sign_in_provider: 'google.com' }, ssPhone: '+919876500001' };
   const ok = await verifyFirebaseIdToken(await sign(good), 'k-store-ae9dd', fetchImpl);
   assert.equal(ok.uid, 'abc');
-  assert.deepEqual([ok.email, ok.emailVerified, ok.signInProvider], ['asha@example.com', true, 'password']);
+  assert.deepEqual([ok.email, ok.emailVerified, ok.signInProvider], ['asha@example.com', true, 'google.com']);
   assert.equal(ok.phone, '', 'old custom phone claims are ignored');
   const t = await sign(good);
   const [h, , s] = t.split('.');
