@@ -52,6 +52,8 @@ I checked these settings through the Firebase API while preparing this update.
 
 ## 2. Android app: native "Continue with Google"
 
+> **Status (9 Dec 2026):** the Android app `com.SriSai.app` is registered in Firebase ("Sri Sai Android"), the upload key's SHA-1 and SHA-256 are added, and `android/app/google-services.json` is in the repository. Still to do: add the **Play App Signing** SHA-1 and SHA-256 after the first upload to Play Console (see `docs/play-store/README.md`, step 5.6), then download `google-services.json` again.
+
 1. Firebase Console → **Project settings → General → Your apps → Add app → Android**:
    - package name `com.SriSai.app`;
    - nickname *Sri Sai Android*.

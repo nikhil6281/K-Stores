@@ -1,6 +1,7 @@
 // Account: profile, saved addresses (with map pin), wishlist link, notifications, language,
 // help & support, policies, log out and account deletion. Also the sign-in sheet and push opt-in.
-import { app as fbApp, auth, db, ref, update, set, remove, signOut } from '../shared/firebase.js';
+import { app as fbApp, auth, db, ref, update, set, remove, signOut, NATIVE } from '../shared/firebase.js';
+import { nativePermission, nativePushToken, nativePushOff } from '../shared/native-app.js';
 import { api, esc, h, toast, sheet, confirmDialog, busy } from '../shared/core.js';
 import { icon } from '../shared/icons.js';
 import { skel } from '../shared/ui.js';
@@ -28,8 +29,8 @@ export function openLogin(after) {
 /* ---------------- Account screen ---------------- */
 export function accountView() {
   if (!S.authReady) return `<section class="section"><div class="card">${skel.list(1)}</div><div class="card">${skel.list(4)}</div></section>`;
-  const pushOn = localStorage.getItem('ss_push') === '1' && typeof Notification !== 'undefined' && Notification.permission === 'granted';
-  const blocked = typeof Notification !== 'undefined' && Notification.permission === 'denied';
+  const pushOn = localStorage.getItem('ss_push') === '1' && pushPermission() === 'granted';
+  const blocked = pushPermission() === 'denied';
   const nm = S.profile?.name || S.user?.displayName || '';
   const row = (act, ic, label, end = icon('right', { size: 18, cls: 'muted' }), extra = '') => `<button data-act="${act}" ${extra}><span class="mi">${icon(ic, { size: 20 })}</span><span class="grow">${label}</span>${end}</button>`;
   const link = (href, ic, label, ext) => `<a href="${esc(href)}" ${ext ? 'target="_blank" rel="noopener"' : ''}><span class="mi">${icon(ic, { size: 20 })}</span><span class="grow">${esc(label)}</span>${icon(ext ? 'external' : 'right', { size: 16, cls: 'muted' })}</a>`;
@@ -155,8 +156,35 @@ export async function deleteAccount() {
 }
 
 /* ---------------- Notifications (asked after the first order, never on first load) ---------------- */
+/** 'granted' | 'denied' | 'default' | 'unsupported', for the app (phone) or the browser. */
+export function pushPermission() {
+  if (NATIVE) { const p = nativePermission(); return p === 'prompt' ? 'default' : p; }
+  return typeof Notification === 'undefined' ? 'unsupported' : Notification.permission;
+}
 async function tokenHash(tok) { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(tok)); return Array.from(new Uint8Array(b)).slice(0, 12).map(x => x.toString(16).padStart(2, '0')).join(''); }
+async function savePushToken(tok, platform) {
+  const hsh = await tokenHash(tok), old = localStorage.getItem('ss_push_h');
+  const upd = { [`fcmTokens/${hsh}`]: { token: tok, lang: S.lang, platform, updatedAt: new Date().toISOString() }, 'notificationPreferences/orderUpdates': true };
+  if (old && old !== hsh) upd[`fcmTokens/${old}`] = null;
+  await update(ref(db, `users/${S.user.uid}`), upd);
+  localStorage.setItem('ss_push', '1'); localStorage.setItem('ss_push_h', hsh);
+}
+/** App only: phone tokens can change; keep the saved one current without asking again. */
+export async function refreshPush() {
+  if (!NATIVE || !S.user || localStorage.getItem('ss_push') !== '1') return;
+  try { const r = await nativePushToken({ ask: false }); if (r.token) await savePushToken(r.token, 'android'); } catch { /* next start tries again */ }
+}
 export async function enablePush() {
+  if (NATIVE) {
+    try {
+      const r = await nativePushToken();
+      if (r.perm !== 'granted') { toast(t('notifBlocked'), 'warn'); return false; }
+      if (!r.token) throw new Error('No token');
+      await savePushToken(r.token, 'android');
+      toast(t('pushOn'), 'ok');
+      return true;
+    } catch (e) { console.warn('[push]', e); toast(t('pushFail'), 'error'); return false; } finally { app.render(); }
+  }
   try {
     const { getMessaging, getToken, isSupported } = await import('firebase/messaging');
     if (!(await isSupported()) || !('serviceWorker' in navigator)) { toast(t('pushUnsupported'), 'warn'); return false; }
@@ -165,9 +193,7 @@ export async function enablePush() {
     const reg = await navigator.serviceWorker.ready;
     const tok = await getToken(getMessaging(fbApp), { vapidKey: cfg.fcmVapidKey, serviceWorkerRegistration: reg });
     if (!tok) throw new Error('No token');
-    const hsh = await tokenHash(tok);
-    await update(ref(db, `users/${S.user.uid}`), { [`fcmTokens/${hsh}`]: { token: tok, lang: S.lang, platform: 'web', updatedAt: new Date().toISOString() }, 'notificationPreferences/orderUpdates': true });
-    localStorage.setItem('ss_push', '1'); localStorage.setItem('ss_push_h', hsh);
+    await savePushToken(tok, 'web');
     toast(t('pushOn'), 'ok');
     return true;
   } catch (e) { console.warn('[push]', e); toast(t('pushFail'), 'error'); return false; } finally { app.render(); }
@@ -175,12 +201,13 @@ export async function enablePush() {
 export async function disablePush(silent) {
   const hsh = localStorage.getItem('ss_push_h');
   if (S.user && hsh) await remove(ref(db, `users/${S.user.uid}/fcmTokens/${hsh}`)).catch(() => {});
+  if (NATIVE) await nativePushOff();
   localStorage.removeItem('ss_push'); localStorage.removeItem('ss_push_h');
   if (!silent) { toast(t('pushOff')); app.render(); }
 }
 /** Friendly prompt before the browser's own permission dialog. Shown once (after an order or "Notify me"). */
 export function suggestPush() {
-  if (!S.user || typeof Notification === 'undefined' || Notification.permission !== 'default') return;
+  if (!S.user || pushPermission() !== 'default') return;
   if (localStorage.getItem('ss_push') === '1' || localStorage.getItem('ss_push_asked')) return;
   localStorage.setItem('ss_push_asked', String(Date.now()));
   const s = sheet({ title: '', body: `<div class="ask-push"><div class="ap-ic">${icon('bellRing', { size: 34 })}</div><h2>${esc(t('pushAskT'))}</h2><p class="small muted">${esc(t('pushAskP'))}</p><div class="row gap mt"><button class="btn btn-ghost grow" data-x>${esc(t('notNow'))}</button><button class="btn btn-primary grow" data-y>${esc(t('turnOn'))}</button></div></div>` });

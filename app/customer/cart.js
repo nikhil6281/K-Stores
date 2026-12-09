@@ -1,6 +1,8 @@
 // Cart sheet and checkout: lines, free-delivery progress, coupons, tip, delivery instructions,
 // address, payment preference (cash / UPI at the door), bill details and placing the order.
 // Every amount is checked again by the server (worker/src/lib/pricing.js); the server's numbers win.
+import { NATIVE } from '../shared/firebase.js';
+import { nativePermission } from '../shared/native-app.js';
 import { api, ApiFailure, $, esc, rupees, toast, sheet, busy, debounce, newRequestId, closeTopSheet } from '../shared/core.js';
 import { icon } from '../shared/icons.js';
 import { emptyState, skel } from '../shared/ui.js';
@@ -271,7 +273,7 @@ export async function placeOrder(btn) {
 }
 /** Ask for notifications after an order (never on first load), once, inside the "Order placed" screen. */
 function pushAskable() {
-  if (typeof Notification === 'undefined' || Notification.permission !== 'default' || !('serviceWorker' in navigator)) return false;
+  if (NATIVE ? nativePermission() !== 'prompt' : (typeof Notification === 'undefined' || Notification.permission !== 'default' || !('serviceWorker' in navigator))) return false;
   if (localStorage.getItem('ss_push') === '1' || localStorage.getItem('ss_push_asked')) return false;
   localStorage.setItem('ss_push_asked', String(Date.now()));
   return true;

@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "836118831556",
+    "firebase_url": "https://k-store-ae9dd-default-rtdb.firebaseio.com",
+    "project_id": "k-store-ae9dd",
+    "storage_bucket": "k-store-ae9dd.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:836118831556:android:d72aeb3e210892c6220491",
+        "android_client_info": {
+          "package_name": "com.SriSai.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "836118831556-4scdp301ckijqopfno9tlc3vs5k6r2u7.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.SriSai.app",
+            "certificate_hash": "a51cf3d849abac7959dea253999c0a739a131a84"
+          }
+        },
+        {
+          "client_id": "836118831556-fjh6mi9am8mjn0a7s4442if8lerfu05t.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCw-sntFZ5d6-fhyE4V7y50T-gxCEBHFd8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "836118831556-fjh6mi9am8mjn0a7s4442if8lerfu05t.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -8,6 +8,7 @@ import { icon } from '../shared/icons.js';
 import { errorState } from '../shared/ui.js';
 import { haptic, pop, installTactile } from '../shared/tactile.js';
 import { authErrorMessage } from '../shared/auth-ui.js';
+import { startNativeApp } from '../shared/native-app.js';
 import { S, app, t, ACTIVE, reloadCart, pushCartRemote, saveCart, mergeRemoteCart, cartTotals, loadCachedCatalog, fetchCatalog, storeOpen, openTimeLabel, qtyOf, sizes, cartKey } from './state.js';
 import { hydrateImages, setQty, openSizes, openProduct, toggleFav, toggleNotify, productVisual } from './product.js';
 import { homeView, wishlistView, startHomeTimers } from './home.js';
@@ -176,7 +177,7 @@ function onUser(user) {
   resetLive();
   watchInbox(user?.uid);
   if (!user) { render(); return; }
-  accountMod(); // signed in: the account screen and address picker will be needed
+  accountMod().then(m => m.refreshPush()); // signed in: the account screen and address picker will be needed
   syncProfile(user.displayName || '');
   const seen = new Map();
   const base = `users/${user.uid}`;
@@ -304,7 +305,10 @@ function init() {
   // Signed-out visitors: get Google sign-in ready once the page has settled (signed-in ones never need it).
   addEventListener('load', () => setTimeout(() => { if (!NATIVE && !auth.currentUser) (window.requestIdleCallback || setTimeout)(() => { if (!auth.currentUser) warmUpSignIn(); }); }, 3000), { once: true });
   onAuthStateChanged(auth, onUser);
-  if ('serviceWorker' in navigator && !EMULATOR && location.protocol === 'https:') {
+  // Android app: Back closes the top sheet, then search, then returns Home before leaving the app.
+  startNativeApp({ closeTop: closeTopSheet, back: () => { if (S.query || S.searchFocus) { exitSearch(); render(); return true; } if (S.view !== 'home') { setView('home'); return true; } return false; } });
+  // Not in the Android app: its files ship inside the app, and a cache there would outlive app updates.
+  if ('serviceWorker' in navigator && !EMULATOR && !NATIVE && location.protocol === 'https:') {
     navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
     navigator.serviceWorker.addEventListener('message', (e) => { if (e.data?.type === 'NAVIGATE_TO_ORDER' && e.data.orderId) { closeAllSheets(); track(String(e.data.orderId)); } });
   }

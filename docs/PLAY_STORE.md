@@ -1,5 +1,7 @@
 # Sri Sai — Google Play readiness checklist
 
+**Step-by-step Play Console guide with every answer: [`docs/play-store/README.md`](play-store/README.md).**
+
 This is a checklist, not an approval. Only Google can approve the app, and the owner has to submit the Play Console forms personally. Items marked **Owner** need a decision or information that only the owner has.
 
 ## 1. Target API level
@@ -66,9 +68,11 @@ Use these answers for the rest of the form:
 
 ## 6. Permissions
 
-- The manifest asks only for `INTERNET` and `ACCESS_NETWORK_STATE`.
-- Location is requested by the web view only when the customer taps "Use my location".
-- Notifications are requested only when the customer turns them on. On Android 13+ this shows the system prompt.
+- `INTERNET`, `ACCESS_NETWORK_STATE`: load products and place orders.
+- `ACCESS_COARSE_LOCATION`, `ACCESS_FINE_LOCATION`: asked only when the customer taps "Use my location" on an address (foreground only, never in the background).
+- `POST_NOTIFICATIONS`: asked only when the customer turns on order updates (Android 13+). The app uses Firebase Cloud Messaging through `@capacitor-firebase/messaging`; the web service worker is not used inside the app.
+- `com.google.android.gms.permission.AD_ID` is removed in the manifest (`tools:node="remove"`), so the Advertising ID answer is "No".
+- Added by libraries: `VIBRATE`, `WAKE_LOCK`, `c2dm.RECEIVE` (FCM).
 
 ## 7. Before submitting
 
