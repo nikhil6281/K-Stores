@@ -23,6 +23,22 @@
           }
         },
         {
+          "client_id": "836118831556-52vpate0vl3nm9p2gp9rldq5a70neh2r.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.SriSai.app",
+            "certificate_hash": "46f41faf478555cf1cbdcd23719b09c08af97b48"
+          }
+        },
+        {
+          "client_id": "836118831556-mjkelmcngvah3t95nf0dk1l2k9nk7ita.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.SriSai.app",
+            "certificate_hash": "00404190f928b349850e363ff73063128a440a05"
+          }
+        },
+        {
           "client_id": "836118831556-fjh6mi9am8mjn0a7s4442if8lerfu05t.apps.googleusercontent.com",
           "client_type": 3
         }
