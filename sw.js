@@ -5,7 +5,7 @@
  * non-GET request. Order, payment and staff data are therefore always fetched live.
  * Built assets under /assets/ carry content hashes, so they are cached on first use.
  */
-const VERSION = 'sri-sai-v32';
+const VERSION = 'sri-sai-v33';
 const SHELL = ['./', './index.html', './config.js', './manifest.json', './offline.html', './assets/logo/app-icon-192.png', './assets/logo/badge-96.png'];
 
 self.addEventListener('install', (e) => {
@@ -83,14 +83,17 @@ self.addEventListener('push', (e) => {
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
   const d = e.notification.data || {};
+  const target = new URL(d.url || './', self.registration.scope);
+  // Which app the notification belongs to: the storefront, or the admin / worker panel.
+  const appOf = (path) => (/\/(admin|worker)(\.html)?$/.exec(path) || [])[1] || 'store';
+  const want = appOf(target.pathname);
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
     for (const c of list) {
-      if ('focus' in c && !/\/(admin|worker)/.test(new URL(c.url).pathname)) {
-        c.focus();
-        if (d.orderId) c.postMessage({ type: 'NAVIGATE_TO_ORDER', orderId: d.orderId });
-        return;
-      }
+      if (!('focus' in c) || appOf(new URL(c.url).pathname) !== want) continue;
+      c.focus();
+      if (want === 'store' && d.orderId) c.postMessage({ type: 'NAVIGATE_TO_ORDER', orderId: d.orderId });
+      return;
     }
-    return self.clients.openWindow ? self.clients.openWindow(d.url || './') : undefined;
+    return self.clients.openWindow ? self.clients.openWindow(target.href) : undefined;
   }));
 });
