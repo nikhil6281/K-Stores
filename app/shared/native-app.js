@@ -5,7 +5,10 @@ import { NATIVE } from './firebase.js';
 
 let perm = 'prompt'; // 'granted' | 'denied' | 'prompt'
 let fmP;
-const fm = () => (fmP ||= import('@capacitor-firebase/messaging').then(m => m.FirebaseMessaging));
+// Resolves to the plugin's module, never to the plugin itself. A Capacitor plugin object answers to
+// every property name, "then" included, so a promise resolved with it waits forever. Always read
+// the plugin off the module after awaiting: `(await fmMod()).FirebaseMessaging`.
+const fmMod = () => (fmP ||= import('@capacitor-firebase/messaging'));
 const norm = (s) => (s === 'granted' ? 'granted' : s === 'denied' ? 'denied' : 'prompt');
 
 /** Last known notification permission in the app (sync, for rendering). */
@@ -13,7 +16,7 @@ export const nativePermission = () => perm;
 
 export async function refreshNativePermission() {
   if (!NATIVE) return perm;
-  try { perm = norm((await (await fm()).checkPermissions()).receive); } catch { /* keep the last value */ }
+  try { perm = norm((await (await fmMod()).FirebaseMessaging.checkPermissions()).receive); } catch { /* keep the last value */ }
   return perm;
 }
 
@@ -27,7 +30,7 @@ async function ensureChannel(m) {
 
 /** Asks for permission if needed (call from a tap) and returns { perm, token }. */
 export async function nativePushToken({ ask = true } = {}) {
-  const m = await fm();
+  const m = (await fmMod()).FirebaseMessaging;
   let r = await m.checkPermissions();
   if (r.receive !== 'granted' && ask) r = await m.requestPermissions();
   perm = norm(r.receive);
@@ -39,7 +42,13 @@ export async function nativePushToken({ ask = true } = {}) {
 
 /** Removes this phone's token so it gets no more alerts. */
 export async function nativePushOff() {
-  try { await (await fm()).deleteToken(); } catch { /* the saved copy is removed by the caller */ }
+  try { await (await fmMod()).FirebaseMessaging.deleteToken(); } catch { /* the saved copy is removed by the caller */ }
+}
+
+/** Forgets the Google account chosen on this phone, so the next "Continue with Google" asks again. */
+export async function nativeSignOut() {
+  if (!NATIVE) return;
+  try { const { FirebaseAuthentication } = await import('@capacitor-firebase/authentication'); await FirebaseAuthentication.signOut(); } catch { /* signing out of the store still happens */ }
 }
 
 let started = false;
@@ -48,7 +57,7 @@ export async function startNativeApp({ closeTop, back } = {}) {
   if (!NATIVE || started) return;
   started = true;
   refreshNativePermission();
-  fm().then(m => m.addListener('notificationActionPerformed', (e) => {
+  fmMod().then(mod => mod.FirebaseMessaging.addListener('notificationActionPerformed', (e) => {
     const url = e?.notification?.data?.url;
     if (!url) return;
     try {

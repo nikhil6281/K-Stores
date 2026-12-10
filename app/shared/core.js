@@ -110,6 +110,7 @@ export function closeTopSheet() { const s = openSheets[openSheets.length - 1]; i
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeTopSheet(); });
 
 export function confirmDialog(message, { okText = 'Yes', cancelText = 'Cancel', danger = false, input = null } = {}) {
+  toastHost?.replaceChildren(); // an older message ("Logged in") would sit over the question and the text box
   return new Promise((resolve) => {
     let done = false;
     const s = sheet({

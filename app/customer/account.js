@@ -1,7 +1,7 @@
 // Account: profile, saved addresses (with map pin), wishlist link, notifications, language,
 // help & support, policies, log out and account deletion. Also the sign-in sheet and push opt-in.
 import { app as fbApp, auth, db, ref, update, set, remove, signOut, NATIVE } from '../shared/firebase.js';
-import { nativePermission, nativePushToken, nativePushOff } from '../shared/native-app.js';
+import { nativePermission, nativePushToken, nativePushOff, nativeSignOut } from '../shared/native-app.js';
 import { api, esc, h, toast, sheet, confirmDialog, busy } from '../shared/core.js';
 import { icon } from '../shared/icons.js';
 import { skel } from '../shared/ui.js';
@@ -137,9 +137,16 @@ export async function editName() {
   if (!v) return;
   await update(ref(db, `users/${S.user.uid}/profile`), { name: v.slice(0, 60) }).then(() => toast(t('saved'), 'ok')).catch((e) => toast(e.message, 'error'));
 }
+/** Turning notifications off needs the signed-in user, so it runs first, but it may never hold up signing out. */
+const pushOffQuickly = () => Promise.race([disablePush(true).catch(() => {}), new Promise((r) => setTimeout(r, 3000))]);
 export async function logout() {
   if (!(await confirmDialog(t('logout') + '?', { okText: t('logout') }))) return;
-  await disablePush(true); await signOut(auth); localStorage.removeItem('ss_addr'); app.setView('home');
+  await pushOffQuickly();
+  nativeSignOut();
+  await signOut(auth).catch(() => {});
+  localStorage.removeItem('ss_addr');
+  app.setView('home');
+  toast(t('loggedOut'), 'ok');
 }
 export async function deleteAccount() {
   const v = await confirmDialog(t('deleteWarn'), { danger: true, okText: t('deleteAccount'), input: { label: t('typeDelete'), min: 6 } });
@@ -147,8 +154,9 @@ export async function deleteAccount() {
   if (v.trim().toUpperCase() !== 'DELETE') { toast(t('typeDelete'), 'warn'); return; }
   try {
     await api('/api/account/delete', { body: { confirm: true } });
-    await disablePush(true);
+    await pushOffQuickly();
     localStorage.removeItem('ss_addr'); localStorage.removeItem('ss_cart'); S.cart.clear();
+    nativeSignOut();
     await signOut(auth).catch(() => {});
     toast(t('deleted'), 'ok', 6000);
     app.setView('home');
