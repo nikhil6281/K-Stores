@@ -48,12 +48,21 @@ export async function signInWithGoogle() {
   }
   if (NATIVE) {
     const { FirebaseAuthentication } = await import('@capacitor-firebase/authentication');
+    const isCancel = (e) => /cancel/i.test(String(e?.message || e?.code || ''));
+    const nativeErr = (e, step) => Object.assign(new Error(e?.message || 'google'), { code: 'auth/google-native', detail: `${step}: ${e?.code || ''} ${e?.message || ''}`.trim() });
     let r;
+    // The phone's account picker (Credential Manager) first; if that fails on this phone, the older
+    // Google sign-in screen, which works on more devices and Play services versions.
     try { r = await FirebaseAuthentication.signInWithGoogle({ skipNativeAuth: true }); }
-    catch (e) { if (/cancel/i.test(String(e?.message || e?.code || ''))) return null; throw Object.assign(new Error(e?.message || 'google'), { code: 'auth/google-native' }); }
+    catch (e1) {
+      if (isCancel(e1)) return null;
+      try { r = await FirebaseAuthentication.signInWithGoogle({ skipNativeAuth: true, useCredentialManager: false }); }
+      catch (e2) { if (isCancel(e2)) return null; throw nativeErr(e2, 'G1: ' + String(e1?.message || e1?.code || '').slice(0, 70) + ' | G2'); }
+    }
     const idToken = r?.credential?.idToken;
-    if (!idToken) return null;
-    return signInWithCredential(auth, GoogleAuthProvider.credential(idToken));
+    if (!idToken) throw nativeErr({ message: 'no id token' }, 'G3');
+    try { return await signInWithCredential(auth, GoogleAuthProvider.credential(idToken)); }
+    catch (e) { e.detail = `F: ${e.code || ''} ${e.message || ''}`.trim(); throw e; }
   }
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({ prompt: 'select_account' });
@@ -110,6 +119,8 @@ export function authCard({ portal = 'customer', lang = 'en', onSignedIn } = {}) 
       if (!m) return;
       haptic('error');
       msg.textContent = m; msg.hidden = false;
+      // In the Android app, show the technical reason in small print so a screenshot tells us what failed.
+      if (NATIVE && e?.detail) msg.appendChild(h(`<div class="tiny" style="opacity:.75;margin-top:4px;word-break:break-word">${esc(String(e.detail).slice(0, 180))}</div>`));
     }
   });
   return root;
