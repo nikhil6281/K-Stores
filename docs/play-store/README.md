@@ -96,7 +96,7 @@ Policy and programs → **App content**. Answer each section like this.
 | Section | Answer |
 | --- | --- |
 | **Privacy policy** | `https://srisaistores.in/privacy-policy.html` |
-| **App access** | "All or some functionality is restricted". Add instructions: *"Browsing needs no login. To order, tap Account → Log in → Continue with Google and pick any Google account; a customer account is created automatically. Please do not place real orders: the store delivers real groceries in Anantapur (PIN 515001–515005). An order can be cancelled from Orders before packing starts."* No username or password is needed. |
+| **Sign-in details** (was "App access") | **Yes**, part of the app is restricted. Google's reviewers cannot use their own accounts, so make a separate Gmail account only for them (no 2-step verification). Name: `Customer test account`; enter that Gmail and its password straight into Play Console, never in a chat. In "Any other information", paste the note below this table. Tick "Sign-in details … provide full access". |
 | **Ads** | No, my app does not contain ads |
 | **Content rating** | Fill in the questionnaire with the answers below the table. Expected result: rated for everyone (3+). |
 | **Target audience** | Age **18 and over** only. "Could your store listing unintentionally appeal to children?" → No. |
@@ -108,6 +108,12 @@ Policy and programs → **App content**. Answer each section like this.
 | **Advertising ID** | No, my app does not use the advertising ID. The app removes it on purpose. |
 | **Account deletion** | Yes, users can delete their account in the app. Web link: `https://srisaistores.in/delete-account.html` |
 | **Trader status** (if asked) | Tells EU/UK users who is behind the app. Selling groceries as a shop usually means **trader**, which shows your contact details to users in those regions. Answer what is true for you. |
+
+**Note for reviewers** (Sign-in details → "Any other information", 434 of 500 characters):
+
+```
+Browsing needs no login. Google sign-in is needed to order and see orders. Tap Account > Log in > Continue with Google, choose "Add another account" if the account above is not on the device, and sign in with it. We are a real grocery shop in Anantapur, India; orders are cash on delivery. To try checkout, type any address with PIN 515001. Please stop before "Place order", or cancel the order from Orders: it reaches our real shop.
+```
 
 **Content rating questionnaire.** Email: `nickeygonu@gmail.com`. Category: **All other app types**. Answer No to:
 
