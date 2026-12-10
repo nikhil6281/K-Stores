@@ -133,7 +133,10 @@ Browsing needs no login. Google sign-in is needed to order and see orders. Tap A
 **Does your app collect or share any of the required user data types?** → Yes.
 
 - Is all data encrypted in transit? → **Yes**
-- Do you provide a way for users to request deletion? → **Yes**
+- Account creation methods → tick **OAuth** only. The app signs in with Google and has no password of its own.
+- Account deletion link → `https://srisaistores.in/delete-account.html`. Users can also delete the account in the app: Account → Delete my account.
+- Can users ask to delete some data without deleting the account? → **Yes**. Saved addresses and "My list" items can be removed in the app, and notifications turned off.
+- Additional badges (independent security review) → leave unticked. No such review has been done.
 
 Shared with third parties → **No** for every type. Google Firebase and Cloudflare only process data for the store as service providers, which Google does not count as sharing.
 
@@ -148,6 +151,8 @@ Shared with third parties → **No** for every type. Google Firebase and Cloudfl
 | Location → **Approximate location** | Yes | **Optional** (same tap) | App functionality |
 | Financial info → **Purchase history** | Yes | Required | App functionality |
 | App activity → **In-app search history** | Yes | Required (searches with no result, saved without who searched) | Analytics |
+| App activity → **Other user-generated content** | Yes | **Optional** (order notes for the delivery partner; order rating comment) | App functionality |
+| App activity → **Other actions** | Yes | **Optional** ("My list" items and "Notify me" stock alerts) | App functionality |
 | Device or other IDs | Yes | Optional (notification token, only if you turn notifications on) | App functionality |
 
 Answer **Not collected** for everything else: contacts, photos, files, audio, health, messages, web history, crash logs and payment info. The app never asks for card, bank or UPI PIN details.
