@@ -159,8 +159,8 @@ The phone number and address are typed by the customer, not read from the phone.
    4. Copy the **opt-in link** shown on that page.
 4. **Create new release**:
    1. If asked about **Play App Signing**, choose **"Use a Google-generated key" (recommended)**.
-   2. Upload `sri-sai-1.0.0-1.aab`.
-   3. Release name: `1.0.0 (1)`.
+   2. Click **Add from library** and pick the newest bundle already uploaded to internal testing (today: `2 (1.0.1)`, file `sri-sai-1.0.1-2.aab`). Upload a new file only if there is a newer build.
+   3. Release name: `1.0.1 (2)`.
    4. Release notes: `First version of the Sri Sai app.`
 5. **Next → Save → Review release**. Fix anything Play Console marks red, then **Start rollout to Closed testing**.
 6. **Send me the signing fingerprints.** Google signs the copies testers install with its own key, so Google sign-in needs that key's fingerprint added to Firebase.
@@ -193,7 +193,7 @@ Thank you!
 1. Play Console → **Dashboard → Apply for production** (it unlocks after 14 days with 12+ testers).
 2. Answer the questions honestly: how you recruited testers, what feedback you got, what you changed, and why the app is ready.
 3. After Google approves (usually up to 7 days), go to **Test and release → Production → Create new release**.
-4. Add the latest bundle. If nothing changed since the test, use the closed-test bundle from the library; otherwise I'll build a new one with version code `2`.
+4. Add the latest bundle. If nothing changed since the test, use the closed-test bundle from the library. Otherwise I'll build a new one with the next version code (`3` after `1.0.1 (2)`); Play refuses a version code it has seen before.
 5. Countries: **India** → **Review → Start rollout to Production**.
 
 ## Keep the key safe
