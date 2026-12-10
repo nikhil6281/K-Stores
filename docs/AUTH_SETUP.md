@@ -52,7 +52,7 @@ I checked these settings through the Firebase API while preparing this update.
 
 ## 2. Android app: native "Continue with Google"
 
-> **Status (9 Dec 2026):** the Android app `com.SriSai.app` is registered in Firebase ("Sri Sai Android"), the upload key's SHA-1 and SHA-256 are added, and `android/app/google-services.json` is in the repository. The **Play App Signing** key's SHA-1 and SHA-256 (classical and post-quantum) were added after the first upload to internal testing, and `google-services.json` was refreshed.
+> **Status (9 Dec 2026):** the Android app `com.SriSai.app` is registered in Firebase ("Sri Sai Android"), the upload key's SHA-1 and SHA-256 are added, and `android/app/google-services.json` is in the repository. The **Play App Signing** fingerprints were added after the first upload to internal testing: the classical and post-quantum keys on 9 Dec, and the deployment certificate (SHA-1 `F9:BE:BB:32:…:23:E4`) on 10 Dec after sign-in failed with code 10. `google-services.json` was refreshed.
 
 1. Firebase Console → **Project settings → General → Your apps → Add app → Android**:
    - package name `com.SriSai.app`;
@@ -66,7 +66,7 @@ I checked these settings through the Firebase API while preparing this update.
      ```bash
      keytool -list -v -keystore /path/to/your-upload-key.jks -alias your-alias
      ```
-   - **Play App Signing key:** after you create the app in Play Console, open **Test and release → Setup → App signing** and copy the SHA-1 of the *App signing key certificate*. Copies installed from Play are signed with this key.
+   - **Play App Signing key:** after you create the app in Play Console, open **Protected with Play → Play Store protection → App signing**, click **Download certificates** and add the SHA-1 and SHA-256 of every certificate in the zip. Copies installed from Play are signed with these keys. The page only shows the classical and post-quantum fingerprints as text, but the phone checks `deployment_cert.der`; without it Google sign-in fails with code 10 (developer error).
 3. **Download `google-services.json`** after adding the fingerprints. Put it at `android/app/google-services.json`.
    - The file is not secret and may be committed.
    - **The Android build fails without it**, because the Google sign-in plugin needs the `default_web_client_id` it provides.

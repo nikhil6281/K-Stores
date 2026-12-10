@@ -164,9 +164,10 @@ The phone number and address are typed by the customer, not read from the phone.
    4. Release notes: `First version of the Sri Sai app.`
 5. **Next → Save → Review release**. Fix anything Play Console marks red, then **Start rollout to Closed testing**.
 6. **Send me the signing fingerprints.** Google signs the copies testers install with its own key, so Google sign-in needs that key's fingerprint added to Firebase.
-   - Go to **Test and release → Setup → App signing** (sometimes **App integrity → App signing**).
-   - Copy the **SHA-1** and **SHA-256** under **"App signing key certificate"**.
-   - Paste them to me in the chat. They are not secret.
+   - Go to **Protected with Play → Play Store protection → App signing** (older consoles: **Test and release → Setup → App signing**).
+   - Click **Download certificates**. The zip holds every key Google signs with: `deployment_cert.der`, `hybrid_classical_cert.der` and `hybrid_pqc_cert.der`.
+   - Register the SHA-1 and SHA-256 of **all** of them. `deployment_cert.der` is the one the phone checks; it is not shown as text on the page, so copying only the fingerprints on screen is not enough.
+   - Send the zip (or the fingerprints) to me in the chat. They are not secret.
    - I'll add them to Firebase. Until then, "Continue with Google" fails in installs from Play.
 7. The first review usually takes a few hours to a few days. When the closed test is live, send testers the message below.
 

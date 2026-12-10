@@ -31,6 +31,14 @@
           }
         },
         {
+          "client_id": "836118831556-kha71aar8fdgiqpsc061lpidu75rh4d1.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.SriSai.app",
+            "certificate_hash": "f9bebb325987f9ddc5fc584df4fc58b7572723e4"
+          }
+        },
+        {
           "client_id": "836118831556-mjkelmcngvah3t95nf0dk1l2k9nk7ita.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
