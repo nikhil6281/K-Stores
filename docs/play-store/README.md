@@ -89,6 +89,8 @@ Call or WhatsApp us from Account → Help & support in the app, or visit https:/
 
 Before you submit, please replace the product photos linked from other shops in Admin → Products (11 of them come from BigBasket, Zepto and Flipkart). Google can reject or remove apps that use other companies' pictures.
 
+**Tablet screenshots** (Play Console asks for them because the app also runs on tablets): `docs/play-store/screenshots/tablet-7/` (1080×1920, for **7-inch**) and `docs/play-store/screenshots/tablet-10/` (1440×2560, for **10-inch**), 6 each.
+
 ## Step 3: App content
 
 Policy and programs → **App content**. Answer each section like this.
