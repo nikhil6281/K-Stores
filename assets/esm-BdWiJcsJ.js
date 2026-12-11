@@ -1,2 +1,0 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./web-FbfufCyh.js","./auth-ui-DKO22OQ0.js","./auth-ui-D6ADZbV0.css"])))=>i.map(i=>d[i]);
-import{d as e,s as t}from"./auth-ui-DKO22OQ0.js";var n=e(`App`,{web:()=>t(()=>import(`./web-FbfufCyh.js`).then(e=>new e.AppWeb),__vite__mapDeps([0,1,2]),import.meta.url)});export{n as App};
