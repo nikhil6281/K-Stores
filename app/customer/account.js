@@ -64,6 +64,7 @@ export function accountView() {
       ${link('refund-policy.html', 'repeat', 'Cancellation & refunds')}
       ${link('shipping-policy.html', 'truck', 'Delivery policy')}
       ${link('about-us.html', 'store', 'About us')}
+      ${link('photo-credits.html', 'image', 'Photo credits')}
     </div>
     ${S.user ? `<div class="card menu-list">${row('logout', 'logout', esc(t('logout')), '')}${row('delete-account', 'trash', esc(t('deleteAccount')), '', 'class="danger"')}</div>` : `<p class="center small muted mt"><a href="delete-account.html">${esc(t('deleteAccount'))}</a></p>`}
   </section>${footerLinks()}`;

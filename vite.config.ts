@@ -24,6 +24,7 @@ export default defineConfig({
         refund: page('refund-policy.html'),
         shipping: page('shipping-policy.html'),
         deleteAccount: page('delete-account.html'),
+        photoCredits: page('photo-credits.html'),
       }
     }
   },

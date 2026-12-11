@@ -1,6 +1,37 @@
 # Catalog
 
-## Product pictures (`product-art/`)
+## Real product photos (`real-photos/`), 11 Dec 2026
+
+Ten products now show real photos on a white background, stored in `productImages/<productId>`:
+
+| Photo | Product | Source and licence |
+|---|---|---|
+| `freedom-sunflower-oil-1l.webp` | Freedom sunflower oil | Open Food Facts 8906035030055, CC BY-SA 3.0 |
+| `fortune-sunlite-1l.webp` | Fortune Sunlite sunflower oil | Open Food Facts 8906007280242, CC BY-SA 3.0 |
+| `amul-pure-ghee.webp` | Amul pure ghee | Open Food Facts 8901262030151, CC BY-SA 3.0 |
+| `amul-taaza-500ml.webp` | Amul Taaza toned milk | Open Food Facts 8901262260121, CC BY-SA 3.0 |
+| `aashirvaad-atta-5kg.webp` | Aashirvaad atta 5 kg | Open Food Facts 8901725121129, CC BY-SA 3.0 |
+| `aashirvaad-atta-1kg.webp` | Aashirvaad atta 1 kg | Open Food Facts 8901725121143, CC BY-SA 3.0 |
+| `maida.webp` | Maida | Commons "All-Purpose Flour (4107895947).jpg", Veganbaking.net, CC BY-SA 2.0 |
+| `sona-masoori-rice.webp` | Sona masoori raw rice 1 kg | Commons "Uncooked ST25 rice on bamboo surface.jpg", VinhNguyen.1257, CC BY-SA 4.0 |
+| `rice-bag.webp` | Sona masoori rice bag | Commons "Thai jasmine rice uncooked.jpg", Takeaway, CC BY-SA 3.0 |
+| `tea-powder.webp` | Tea powder | Commons "Black Tea sold in JianYang.JPG", PanShiBo, CC BY-SA 3.0 |
+
+These licences require credit, so the site has a **Photo credits** page (`photo-credits.html`, linked
+from Account). Add a line there whenever a free-licence photo is added. Our edited versions (cropped,
+white background) are shared under the same licence.
+
+Groundnut oil and curd keep the drawings: no good free photo was found. The soaps keep the shop's own
+photos. The best photo for any product is one taken in the shop: put the pack on white paper in
+daylight, fill the frame, and upload it in Admin → Products → Edit.
+
+Never use photos from BigBasket, Zepto, Flipkart, Amazon, Blinkit or other shops: they own them.
+
+`tools/` holds the scripts used: `off.sh` (Open Food Facts lookup by barcode), `commons.py` (Commons
+search with a contact sheet), `lic.py` (licence and author of a Commons file) and `cut.py` (cut-out onto
+a 600×600 white square with rembg).
+
+## Drawings (`product-art/`)
 
 Original drawings made for Sri Sai Stores on 11 Dec 2026. They replaced pictures that had been copied
 from BigBasket, Zepto and Flipkart, which we may not use. They show the kind of item, not a brand's
