@@ -1,5 +1,19 @@
 # Catalog
 
+## Your own photos: Admin → Products → Edit → Add photo
+
+The **Add photo** button turns a shop photo into a square catalogue photo on a white background, in the
+browser (no upload to any other service). Code: `app/admin/photo-clean.js`.
+
+- **Best results:** put the pack on plain white paper in daylight, with some space around it.
+- **White background** (on by default) finds the paper colour at the photo's edges and turns it white,
+  then crops and centres the pack. **Clean-up strength** starts on Auto: lower it if part of the pack
+  goes missing, raise it if shadows are left.
+- If the background cannot be separated safely (cloth, a mat, or the pack filling the whole photo),
+  the photo is **kept as it is** on a white square, so nothing on the pack is erased.
+- **Clean up current photo** re-does a photo that is already saved; **Undo** keeps the saved one.
+- Nothing changes in the store until **Save**. A new photo also replaces an old photo link.
+
 ## Real product photos (`real-photos/`), 11 Dec 2026
 
 Ten products now show real photos on a white background, stored in `productImages/<productId>`:

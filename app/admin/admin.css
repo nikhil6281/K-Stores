@@ -139,3 +139,21 @@ body { background: var(--bg); }
 }
 .tbl .late { color: var(--danger); font-weight: 700; }
 .tbl .step-age { display: block; margin-top: 3px; }
+
+/* Product photo: preview and clean-up controls */
+.ph-edit { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
+.ph-prev { position: relative; flex: 0 0 auto; width: 168px; height: 168px; border-radius: 12px; border: 1px solid var(--line); background: #fff; display: grid; place-items: center; overflow: hidden; }
+.ph-prev img { width: 100%; height: 100%; object-fit: contain; }
+.ph-none { font-size: 13px; color: var(--muted); padding: 8px; text-align: center; }
+.ph-tag { position: absolute; left: 6px; bottom: 6px; font-size: 11px; font-weight: 650; padding: 2px 7px; border-radius: 999px; background: rgba(0, 0, 0, 0.62); color: #fff; }
+.ph-side { flex: 1 1 220px; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.ph-pick { cursor: pointer; position: relative; }
+.ph-pick:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; }
+.ph-opt { min-height: 36px; align-items: center; }
+.ph-opt input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--brand); }
+.ph-str { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--ink-2); }
+.ph-str input[type="range"] { width: 100%; max-width: 320px; accent-color: var(--brand); }
+.ph-str input:disabled { opacity: 0.45; }
+#fImsg[data-tone="ok"] { color: var(--ok); }
+#fImsg[data-tone="warn"] { color: var(--warn); }
+#fImsg[data-tone="error"] { color: var(--danger); }

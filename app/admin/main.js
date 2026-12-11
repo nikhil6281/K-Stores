@@ -12,6 +12,7 @@ import { staffPushState, enableStaffPush, disableStaffPush, refreshStaffPush } f
 import { marketingView } from './marketing.js';
 import { customersView, performanceView } from './people.js';
 import { columnChart, rankedBars, tableView } from './charts.js';
+import { cleanPhoto } from './photo-clean.js';
 initTheme();
 
 const A = { me: null, view: 'dashboard', staffTab: 'team', orders: new Map(), staff: {}, settings: {}, products: {}, categories: {}, alerts: [], range: { key: 'today', from: istToday(), to: istToday() }, orderFilter: 'active', orderQ: '', historyDays: 3 };
@@ -498,7 +499,7 @@ function productsView(body) {
   body.querySelectorAll('[data-stk]').forEach(i => i.onchange = async () => { try { await update(ref(db, `products/${i.dataset.stk}`), { inStock: i.checked, updatedAt: new Date().toISOString() }); toast(i.checked ? 'In stock' : 'Marked out of stock', 'ok'); } catch (e) { i.checked = !i.checked; toast(e.message, 'error'); } });
 }
 async function compressImage(file) {
-  const img = await createImageBitmap(file);
+  const img = await createImageBitmap(file instanceof Blob ? file : await (async () => { const i = new Image(); i.src = file; await i.decode(); return i; })());
   const max = 640; const sc = Math.min(1, max / Math.max(img.width, img.height));
   const c = document.createElement('canvas'); c.width = Math.round(img.width * sc); c.height = Math.round(img.height * sc);
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
@@ -525,7 +526,20 @@ function editProduct(id) {
     <label class="row gap"><input type="checkbox" id="fS" ${p.inStock !== false ? 'checked' : ''}> In stock</label>
     <label class="row gap"><input type="checkbox" id="fB" ${p.bestseller ? 'checked' : ''}> Best seller</label>
     <label class="field full"><span>Description (optional)</span><textarea id="fDs" maxlength="400" rows="2">${esc(p.description || '')}</textarea></label>
-    <div class="field full mt"><span>Photo</span><input type="file" accept="image/*" id="fI"><div class="hint">Resized and compressed automatically.</div></div>
+    <div class="field full mt"><span>Photo</span>
+      <div class="ph-edit">
+        <div class="ph-prev" id="fIprev" aria-live="polite"><span class="ph-none">No photo yet</span></div>
+        <div class="ph-side">
+          <div class="row gap wrap">
+            <label class="btn btn-ghost btn-sm ph-pick">${icon('image', { size: 16 })} Add photo<input type="file" accept="image/*" id="fI" class="sr-only"></label>
+            <button type="button" class="btn btn-ghost btn-sm" id="fIcur" hidden>Clean up current photo</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="fIundo" hidden>Undo</button>
+          </div>
+          <label class="row gap ph-opt"><input type="checkbox" id="fIw" checked> White background</label>
+          <label class="ph-str"><span>Clean-up strength: <b id="fIsv">Auto</b></span><input type="range" id="fIs" min="5" max="60" step="5" value="35" disabled></label>
+          <div class="hint" id="fImsg">Best results: put the pack on plain white paper in daylight, with some space around it. The photo is made square and small automatically.</div>
+        </div>
+      </div></div>
     <div class="field full mt"><span>Sizes (optional) — e.g. 250 g / 500 g / 1 kg, each with its own price</span><div id="fSz"></div>
       <button type="button" class="btn btn-ghost btn-sm" id="fSzAdd">＋ Add size</button>
       <div class="hint">With sizes, customers pick a size and pay that size's price; the price above is then only a fallback. Leave stock empty to not track it.</div></div>
@@ -539,7 +553,60 @@ function editProduct(id) {
   const readSizes = () => { B.querySelectorAll('#fSz tr[data-i]').forEach(r => { const v = sizes[Number(r.dataset.i)]; const g = (k) => r.querySelector(`[data-k="${k}"]`); v.label = g('label').value.trim(); v.price = g('price').value.trim(); v.mrp = g('mrp').value.trim(); v.stockQty = g('stockQty').value.trim(); v.active = g('active').checked; }); };
   drawSizes();
   B.querySelector('#fSzAdd').onclick = () => { readSizes(); sizes.push({ vid: 'v' + Date.now().toString(36).slice(-5), label: '', active: true }); drawSizes(); };
-  B.querySelector('#fI').onchange = async (e) => { try { newImage = await compressImage(e.target.files[0]); toast('Photo ready', 'ok'); } catch (err) { toast(err.message, 'error'); } };
+  // Photo: the picked file (or the saved photo) is the source; newImage is what Save will store.
+  const ph = { src: null, fromSaved: false, saved: null, strength: 'auto', run: 0 };
+  const phEl = (x) => B.querySelector(x);
+  const phShow = (url, note) => {
+    phEl('#fIprev').innerHTML = url ? `<img src="${esc(url)}" alt="Photo preview">${note ? `<span class="ph-tag">${esc(note)}</span>` : ''}` : '<span class="ph-none">No photo yet</span>';
+  };
+  const phMsg = (text, tone = '') => { const m = phEl('#fImsg'); m.textContent = text; m.dataset.tone = tone; };
+  const phProcess = async () => {
+    if (!ph.src) return;
+    const run = ++ph.run;
+    const white = phEl('#fIw').checked;
+    phEl('#fIs').disabled = !white;
+    phEl('#fIundo').hidden = !ph.fromSaved;
+    if (!white && ph.fromSaved) { newImage = null; phShow(ph.saved, 'Saved photo'); phMsg('The saved photo stays as it is.'); return; }
+    phMsg('Working on the photo…');
+    await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+    try {
+      if (!white) {
+        const out = await compressImage(ph.src);
+        if (run !== ph.run) return;
+        newImage = out; phShow(out, 'New photo'); phMsg('Photo ready. It is saved when you press Save.', 'ok');
+        return;
+      }
+      const res = await cleanPhoto(ph.src, { strength: ph.strength });
+      if (run !== ph.run) return;
+      newImage = res.dataUrl;
+      if (res.cleaned) {
+        if (ph.strength === 'auto') { phEl('#fIs').value = res.strength; phEl('#fIsv').textContent = `Auto (${res.strength})`; }
+        phShow(res.dataUrl, 'White background');
+        phMsg('Background cleaned. Check the preview: if part of the pack is missing, lower the strength; if shadows are left, raise it. It is saved when you press Save.', 'ok');
+      } else {
+        phShow(res.dataUrl, 'Kept as it is');
+        phMsg(res.reason === 'no-background'
+          ? 'The pack fills the whole photo, so there is no background to remove. It is placed on white as it is. For a cleaner look, take the photo from further away on white paper.'
+          : 'The background could not be separated safely, so the photo is placed on white as it is (nothing on the pack is erased). Try another strength, or retake it on plain white paper with space around the pack.', 'warn');
+      }
+    } catch (err) { if (run === ph.run) { phMsg(err.message || 'Could not read this photo. Try another one.', 'error'); } }
+  };
+  phEl('#fI').onchange = (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    ph.src = f; ph.fromSaved = false; ph.strength = 'auto'; phEl('#fIsv').textContent = 'Auto';
+    phProcess();
+  };
+  phEl('#fIw').onchange = phProcess;
+  const phStr = debounce(phProcess, 300);
+  phEl('#fIs').oninput = (e) => { ph.strength = Number(e.target.value); phEl('#fIsv').textContent = String(ph.strength); phStr(); };
+  phEl('#fIcur').onclick = () => { ph.src = ph.saved; ph.fromSaved = true; ph.strength = 'auto'; phEl('#fIsv').textContent = 'Auto'; phEl('#fIw').checked = true; phProcess(); };
+  phEl('#fIundo').onclick = () => { ph.run++; ph.src = null; ph.fromSaved = false; newImage = null; phEl('#fIundo').hidden = true; phEl('#fIs').disabled = true; phShow(ph.saved, 'Saved photo'); phMsg('No change: the saved photo stays.'); };
+  if (id && p.image && /^https:/.test(p.image)) phShow(p.image, 'Saved photo');
+  else if (id && p.hasImage) get(ref(db, `productImages/${id}`)).then((snap) => {
+    const d = snap.val();
+    if (typeof d !== 'string' || !d.startsWith('data:image/') || ph.src) return;
+    ph.saved = d; phShow(d, 'Saved photo'); phEl('#fIcur').hidden = false;
+  }).catch(() => { /* no preview; picking a new photo still works */ });
   B.querySelector('#fDel')?.addEventListener('click', async () => { if (await confirmDialog('Archive this product? It disappears from the store but stays in old orders.', { danger: true, okText: 'Archive' })) { await update(ref(db, `products/${id}`), { archived: true, inStock: false, updatedAt: new Date().toISOString() }); s.close(); toast('Archived', 'ok'); } });
   B.querySelector('#fGo').onclick = (e) => busy(e.currentTarget, async () => {
     const v = (x) => B.querySelector(x).value.trim();
@@ -566,7 +633,7 @@ function editProduct(id) {
     if (v('#fDs')) data.description = v('#fDs').slice(0, 400); else delete data.description;
     if (Object.keys(variants).length) data.variants = variants; else delete data.variants;
     if (qty === 0) data.inStock = false;
-    if (newImage) { data.hasImage = true; data.imageVersion = (Number(data.imageVersion) || 0) + 1; }
+    if (newImage) { data.hasImage = true; data.imageVersion = (Number(data.imageVersion) || 0) + 1; delete data.image; } // the store shows a photo link first, so a new photo replaces it
     if (!id) data.createdAt = now;
     const oldPrice = id ? Number(A.products[id]?.price) || 0 : 0; // read before the write updates the live copy
     try {
