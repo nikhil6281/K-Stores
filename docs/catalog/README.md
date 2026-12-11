@@ -28,13 +28,16 @@ The soap pictures are the shop's own photos and were kept.
 
 ## New products (`new-products-template.csv`)
 
-114 common items in 20 categories, with Telugu names, sizes and the right category IDs. **Prices are
-blank on purpose**: only the shop knows its prices.
+114 common items in 20 categories, with Telugu names, sizes, category IDs and fixed product IDs
+(`new_...`). The **price** column holds approximate online prices from December 2026 (spot-checked
+against online listings and news reports; vegetables change daily). They are a starting point only:
+check every price against your own cost and the pack's MRP before importing. **mrp** is left blank,
+so no discount is shown until you fill it.
 
 1. Open the file in Google Sheets (File → Import), so the Telugu text stays correct.
 2. Delete the rows for items the shop does not sell. Change names or sizes to match what you stock
    (you can add the brand, for example "Toor Dal (Tata Sampann)").
-3. Fill **price** (selling price) and, if it is higher, **mrp**.
+3. Correct **price** (selling price) and, if it is higher, fill **mrp**.
 4. File → Download → Comma-separated values (.csv).
 5. Admin → Products → **Import CSV**, check the summary, then **Apply**.
 

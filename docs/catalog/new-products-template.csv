@@ -1,115 +1,115 @@
-﻿name,nameTe,price,mrp,unit,category,categoryId,inStock,keywords
-Palmolein Oil,పామాయిల్,,,1 L,Edible Oils,cat_1791796976112,yes,
-Rice Bran Oil,రైస్ బ్రాన్ నూనె,,,1 L,Edible Oils,cat_1791796976112,yes,
-Gingelly (Sesame) Oil,నువ్వుల నూనె,,,1 L,Edible Oils,cat_1791796976112,yes,
-Coconut Oil,కొబ్బరి నూనె,,,500 ml,Edible Oils,cat_1791796976112,yes,
-Paneer,పనీర్,,,200 g,Milk products,cat_1791797381241,yes,
-Butter,వెన్న,,,100 g,Milk products,cat_1791797381241,yes,
-Buttermilk,మజ్జిగ,,,500 ml,Milk products,cat_1791797381241,yes,
-Bombay Rava (Sooji),బొంబాయి రవ్వ,,,500 g,Flours & Atta,cat_1791797389672,yes,
-Besan (Gram Flour),శనగపిండి,,,500 g,Flours & Atta,cat_1791797389672,yes,
-Rice Flour,బియ్యప్పిండి,,,1 kg,Flours & Atta,cat_1791797389672,yes,
-Ragi Flour,రాగి పిండి,,,1 kg,Flours & Atta,cat_1791797389672,yes,
-Idli Rava,ఇడ్లీ రవ్వ,,,1 kg,Flours & Atta,cat_1791797389672,yes,
-Basmati Rice,బాస్మతి బియ్యం,,,1 kg,Rice & Grains,cat_1791797397087,yes,
-Idli Rice,ఇడ్లీ బియ్యం,,,1 kg,Rice & Grains,cat_1791797397087,yes,
-Poha (Atukulu),అటుకులు,,,500 g,Rice & Grains,cat_1791797397087,yes,
-Jowar (Jonnalu),జొన్నలు,,,1 kg,Rice & Grains,cat_1791797397087,yes,
-Ragi (Ragulu),రాగులు,,,1 kg,Rice & Grains,cat_1791797397087,yes,
-Toor Dal,కందిపప్పు,,,1 kg,Dals & Pulses,cat_1791797409815,yes,
-Moong Dal,పెసరపప్పు,,,500 g,Dals & Pulses,cat_1791797409815,yes,
-Urad Dal,మినప్పప్పు,,,1 kg,Dals & Pulses,cat_1791797409815,yes,
-Chana Dal,శనగపప్పు,,,500 g,Dals & Pulses,cat_1791797409815,yes,
-Masoor Dal,మసూర్ పప్పు,,,500 g,Dals & Pulses,cat_1791797409815,yes,
-Green Gram (Whole),పెసలు,,,500 g,Dals & Pulses,cat_1791797409815,yes,
-Kabuli Chana,కాబూలీ శనగలు,,,500 g,Dals & Pulses,cat_1791797409815,yes,
-Roasted Gram (Putnalu),పుట్నాల పప్పు,,,250 g,Dals & Pulses,cat_1791797409815,yes,
-Groundnuts (Palli),పల్లీలు,,,500 g,Dals & Pulses,cat_1791797409815,yes,
-Iodised Salt,ఉప్పు,,,1 kg,Salt & Sugar,cat_1791797422026,yes,
-Crystal Salt (Rallu Uppu),రాళ్ళ ఉప్పు,,,1 kg,Salt & Sugar,cat_1791797422026,yes,
-Sugar,చక్కెర,,,1 kg,Salt & Sugar,cat_1791797422026,yes,
-Jaggery,బెల్లం,,,1 kg,Salt & Sugar,cat_1791797422026,yes,
-Red Chilli Powder,కారం పొడి,,,200 g,Spices & Masalas,cat_1791797432411,yes,
-Turmeric Powder,పసుపు,,,100 g,Spices & Masalas,cat_1791797432411,yes,
-Coriander Powder,ధనియాల పొడి,,,100 g,Spices & Masalas,cat_1791797432411,yes,
-Mustard Seeds,ఆవాలు,,,100 g,Spices & Masalas,cat_1791797432411,yes,
-Cumin Seeds (Jeera),జీలకర్ర,,,100 g,Spices & Masalas,cat_1791797432411,yes,
-Fenugreek Seeds,మెంతులు,,,100 g,Spices & Masalas,cat_1791797432411,yes,
-Black Pepper,మిరియాలు,,,50 g,Spices & Masalas,cat_1791797432411,yes,
-Dry Red Chillies,ఎండు మిరపకాయలు,,,250 g,Spices & Masalas,cat_1791797432411,yes,
-Tamarind,చింతపండు,,,500 g,Spices & Masalas,cat_1791797432411,yes,
-Garam Masala,గరం మసాలా,,,50 g,Spices & Masalas,cat_1791797432411,yes,
-Ginger Garlic Paste,అల్లం వెల్లుల్లి పేస్ట్,,,200 g,Spices & Masalas,cat_1791797432411,yes,
-Tea Powder,టీ పొడి,,,250 g,Tea & Coffee,cat_1791797452404,yes,
-Instant Coffee,ఇన్‌స్టంట్ కాఫీ,,,50 g,Tea & Coffee,cat_1791797452404,yes,
-Filter Coffee Powder,ఫిల్టర్ కాఫీ పొడి,,,200 g,Tea & Coffee,cat_1791797452404,yes,
-Glucose Biscuits,గ్లూకోజ్ బిస్కెట్లు,,,1 pack,Snacks & Biscuits,cat_1791797460261,yes,
-Marie Biscuits,మేరీ బిస్కెట్లు,,,1 pack,Snacks & Biscuits,cat_1791797460261,yes,
-Cream Biscuits,క్రీమ్ బిస్కెట్లు,,,1 pack,Snacks & Biscuits,cat_1791797460261,yes,
-Potato Chips,ఆలూ చిప్స్,,,1 pack,Snacks & Biscuits,cat_1791797460261,yes,
-Mixture,మిక్చర్,,,200 g,Snacks & Biscuits,cat_1791797460261,yes,
-Murukulu,మురుకులు,,,200 g,Snacks & Biscuits,cat_1791797460261,yes,
-Detergent Powder,డిటర్జెంట్ పౌడర్,,,1 kg,Cleaning & Household,cat_1791797467905,yes,
-Dishwash Bar,గిన్నెలు తోమే సబ్బు,,,1,Cleaning & Household,cat_1791797467905,yes,
-Dishwash Liquid,డిష్‌వాష్ లిక్విడ్,,,500 ml,Cleaning & Household,cat_1791797467905,yes,
-Floor Cleaner,ఫ్లోర్ క్లీనర్,,,1 L,Cleaning & Household,cat_1791797467905,yes,
-Toilet Cleaner,టాయిలెట్ క్లీనర్,,,500 ml,Cleaning & Household,cat_1791797467905,yes,
-Scrub Pad,స్క్రబ్ ప్యాడ్,,,1,Cleaning & Household,cat_1791797467905,yes,
-Mosquito Coil,దోమల కాయిల్,,,10 coils,Cleaning & Household,cat_1791797467905,yes,
-Matchbox,అగ్గిపెట్టెలు,,,10 boxes,Cleaning & Household,cat_1791797467905,yes,
-Garbage Bags,చెత్త సంచులు,,,30 bags,Cleaning & Household,cat_1791797467905,yes,
-Toothpaste,టూత్‌పేస్ట్,,,100 g,Personal Care,cat_1791797475210,yes,
-Toothbrush,టూత్‌బ్రష్,,,1,Personal Care,cat_1791797475210,yes,
-Shampoo,షాంపూ,,,180 ml,Personal Care,cat_1791797475210,yes,
-Coconut Hair Oil,కొబ్బరి నూనె (జుట్టుకు),,,200 ml,Personal Care,cat_1791797475210,yes,
-Talcum Powder,పౌడర్,,,100 g,Personal Care,cat_1791797475210,yes,
-Handwash,హ్యాండ్‌వాష్,,,200 ml,Personal Care,cat_1791797475210,yes,
-Sanitary Pads,శానిటరీ ప్యాడ్స్,,,1 pack,Personal Care,cat_1791797475210,yes,
-Onion,ఉల్లిపాయలు,,,1 kg,Vegetables,cat_1793719382711,yes,
-Tomato,టమాటాలు,,,1 kg,Vegetables,cat_1793719382711,yes,
-Potato,బంగాళదుంపలు,,,1 kg,Vegetables,cat_1793719382711,yes,
-Green Chillies,పచ్చిమిరపకాయలు,,,250 g,Vegetables,cat_1793719382711,yes,
-Ginger,అల్లం,,,250 g,Vegetables,cat_1793719382711,yes,
-Garlic,వెల్లుల్లి,,,250 g,Vegetables,cat_1793719382711,yes,
-Brinjal,వంకాయలు,,,500 g,Vegetables,cat_1793719382711,yes,
-Lady's Finger (Okra),బెండకాయలు,,,500 g,Vegetables,cat_1793719382711,yes,
-Carrot,క్యారెట్,,,500 g,Vegetables,cat_1793719382711,yes,
-Lemon,నిమ్మకాయలు,,,4 pcs,Vegetables,cat_1793719382711,yes,
-Curry Leaves,కరివేపాకు,,,1 bunch,Vegetables,cat_1793719382711,yes,
-Coriander Leaves,కొత్తిమీర,,,1 bunch,Vegetables,cat_1793719382711,yes,
-Banana,అరటిపండ్లు,,,1 dozen,Fruits,cat_1796966164306,yes,
-Apple,ఆపిల్,,,1 kg,Fruits,cat_1796966164306,yes,
-Pomegranate,దానిమ్మ,,,1 kg,Fruits,cat_1796966164306,yes,
-Sweet Lime (Battayi),బత్తాయి,,,1 kg,Fruits,cat_1796966164306,yes,
-Papaya,బొప్పాయి,,,1 pc,Fruits,cat_1796966164306,yes,
-Eggs,గుడ్లు,,,6 pcs,"Bread, Eggs & Bakery",cat_1796966164307,yes,
-Eggs,గుడ్లు,,,30 pcs (tray),"Bread, Eggs & Bakery",cat_1796966164307,yes,
-Bread,బ్రెడ్,,,400 g,"Bread, Eggs & Bakery",cat_1796966164307,yes,
-Rusk,రస్క్,,,200 g,"Bread, Eggs & Bakery",cat_1796966164307,yes,
-Bun,బన్,,,1 pack,"Bread, Eggs & Bakery",cat_1796966164307,yes,
-Cashew Nuts,జీడిపప్పు,,,100 g,Dry Fruits & Nuts,cat_1796966164308,yes,
-Almonds,బాదం,,,100 g,Dry Fruits & Nuts,cat_1796966164308,yes,
-Raisins,కిస్మిస్,,,100 g,Dry Fruits & Nuts,cat_1796966164308,yes,
-Dates,ఖర్జూరం,,,250 g,Dry Fruits & Nuts,cat_1796966164308,yes,
-Instant Noodles,నూడుల్స్,,,1 pack,Instant & Ready to Cook,cat_1796966164309,yes,
-Vermicelli (Semiya),సేమియా,,,400 g,Instant & Ready to Cook,cat_1796966164309,yes,
-Idli / Dosa Batter,ఇడ్లీ / దోసె పిండి,,,1 kg,Instant & Ready to Cook,cat_1796966164309,yes,
-Oats,ఓట్స్,,,500 g,Instant & Ready to Cook,cat_1796966164309,yes,
-Mango Pickle,మామిడికాయ ఊరగాయ,,,300 g,Pickles & Sauces,cat_1796966164310,yes,
-Gongura Pickle,గోంగూర పచ్చడి,,,300 g,Pickles & Sauces,cat_1796966164310,yes,
-Lemon Pickle,నిమ్మకాయ ఊరగాయ,,,300 g,Pickles & Sauces,cat_1796966164310,yes,
-Tomato Ketchup,టమాటా సాస్,,,500 g,Pickles & Sauces,cat_1796966164310,yes,
-Soft Drink,కూల్ డ్రింక్,,,750 ml,Beverages,cat_1796966164311,yes,
-Fruit Juice,ఫ్రూట్ జ్యూస్,,,1 L,Beverages,cat_1796966164311,yes,
-Health Drink Powder,హెల్త్ డ్రింక్,,,500 g,Beverages,cat_1796966164311,yes,
-Drinking Water,మంచినీళ్ల బాటిల్,,,1 L,Beverages,cat_1796966164311,yes,
-Agarbatti,అగరబత్తీలు,,,1 pack,Pooja Needs,cat_1796966164312,yes,
-Camphor,కర్పూరం,,,50 g,Pooja Needs,cat_1796966164312,yes,
-Deepam Oil,దీపారాధన నూనె,,,1 L,Pooja Needs,cat_1796966164312,yes,
-Cotton Wicks,వత్తులు,,,1 pack,Pooja Needs,cat_1796966164312,yes,
-Kumkum,కుంకుమ,,,50 g,Pooja Needs,cat_1796966164312,yes,
-Turmeric (Pooja),పసుపు (పూజకు),,,100 g,Pooja Needs,cat_1796966164312,yes,
-Baby Diapers,డైపర్లు,,,1 pack,Baby Care,cat_1796966164313,yes,
-Baby Soap,బేబీ సోప్,,,1,Baby Care,cat_1796966164313,yes,
-Baby Powder,బేబీ పౌడర్,,,100 g,Baby Care,cat_1796966164313,yes,
-Baby Wipes,బేబీ వైప్స్,,,1 pack,Baby Care,cat_1796966164313,yes,
+﻿id,name,nameTe,price,mrp,unit,category,categoryId,inStock,keywords,note
+new_palmolein_oil_1_l,Palmolein Oil,పామాయిల్,140,,1 L,Edible Oils,cat_1791796976112,yes,,"approx. price, please check"
+new_rice_bran_oil_1_l,Rice Bran Oil,రైస్ బ్రాన్ నూనె,200,,1 L,Edible Oils,cat_1791796976112,yes,,"approx. price, please check"
+new_gingelly_sesame_oil_1_l,Gingelly (Sesame) Oil,నువ్వుల నూనె,380,,1 L,Edible Oils,cat_1791796976112,yes,,"approx. price, please check"
+new_coconut_oil_500_ml,Coconut Oil,కొబ్బరి నూనె,200,,500 ml,Edible Oils,cat_1791796976112,yes,,"approx. price, please check"
+new_paneer_200_g,Paneer,పనీర్,95,,200 g,Milk products,cat_1791797381241,yes,,"approx. price, please check"
+new_butter_100_g,Butter,వెన్న,62,,100 g,Milk products,cat_1791797381241,yes,,"approx. price, please check"
+new_buttermilk_500_ml,Buttermilk,మజ్జిగ,20,,500 ml,Milk products,cat_1791797381241,yes,,"approx. price, please check"
+new_bombay_rava_sooji_500_g,Bombay Rava (Sooji),బొంబాయి రవ్వ,35,,500 g,Flours & Atta,cat_1791797389672,yes,,"approx. price, please check"
+new_besan_gram_flour_500_g,Besan (Gram Flour),శనగపిండి,60,,500 g,Flours & Atta,cat_1791797389672,yes,,"approx. price, please check"
+new_rice_flour_1_kg,Rice Flour,బియ్యప్పిండి,60,,1 kg,Flours & Atta,cat_1791797389672,yes,,"approx. price, please check"
+new_ragi_flour_1_kg,Ragi Flour,రాగి పిండి,75,,1 kg,Flours & Atta,cat_1791797389672,yes,,"approx. price, please check"
+new_idli_rava_1_kg,Idli Rava,ఇడ్లీ రవ్వ,60,,1 kg,Flours & Atta,cat_1791797389672,yes,,"approx. price, please check"
+new_basmati_rice_1_kg,Basmati Rice,బాస్మతి బియ్యం,140,,1 kg,Rice & Grains,cat_1791797397087,yes,,"approx. price, please check"
+new_idli_rice_1_kg,Idli Rice,ఇడ్లీ బియ్యం,55,,1 kg,Rice & Grains,cat_1791797397087,yes,,"approx. price, please check"
+new_poha_atukulu_500_g,Poha (Atukulu),అటుకులు,40,,500 g,Rice & Grains,cat_1791797397087,yes,,"approx. price, please check"
+new_jowar_jonnalu_1_kg,Jowar (Jonnalu),జొన్నలు,60,,1 kg,Rice & Grains,cat_1791797397087,yes,,"approx. price, please check"
+new_ragi_ragulu_1_kg,Ragi (Ragulu),రాగులు,55,,1 kg,Rice & Grains,cat_1791797397087,yes,,"approx. price, please check"
+new_toor_dal_1_kg,Toor Dal,కందిపప్పు,150,,1 kg,Dals & Pulses,cat_1791797409815,yes,,"approx. price, please check"
+new_moong_dal_500_g,Moong Dal,పెసరపప్పు,65,,500 g,Dals & Pulses,cat_1791797409815,yes,,"approx. price, please check"
+new_urad_dal_1_kg,Urad Dal,మినప్పప్పు,140,,1 kg,Dals & Pulses,cat_1791797409815,yes,,"approx. price, please check"
+new_chana_dal_500_g,Chana Dal,శనగపప్పు,50,,500 g,Dals & Pulses,cat_1791797409815,yes,,"approx. price, please check"
+new_masoor_dal_500_g,Masoor Dal,మసూర్ పప్పు,55,,500 g,Dals & Pulses,cat_1791797409815,yes,,"approx. price, please check"
+new_green_gram_whole_500_g,Green Gram (Whole),పెసలు,60,,500 g,Dals & Pulses,cat_1791797409815,yes,,"approx. price, please check"
+new_kabuli_chana_500_g,Kabuli Chana,కాబూలీ శనగలు,80,,500 g,Dals & Pulses,cat_1791797409815,yes,,"approx. price, please check"
+new_roasted_gram_putnalu_250_g,Roasted Gram (Putnalu),పుట్నాల పప్పు,35,,250 g,Dals & Pulses,cat_1791797409815,yes,,"approx. price, please check"
+new_groundnuts_palli_500_g,Groundnuts (Palli),పల్లీలు,75,,500 g,Dals & Pulses,cat_1791797409815,yes,,"approx. price, please check"
+new_iodised_salt_1_kg,Iodised Salt,ఉప్పు,28,,1 kg,Salt & Sugar,cat_1791797422026,yes,,"approx. price, please check"
+new_crystal_salt_rallu_uppu_1_kg,Crystal Salt (Rallu Uppu),రాళ్ళ ఉప్పు,20,,1 kg,Salt & Sugar,cat_1791797422026,yes,,"approx. price, please check"
+new_sugar_1_kg,Sugar,చక్కెర,48,,1 kg,Salt & Sugar,cat_1791797422026,yes,,"approx. price, please check"
+new_jaggery_1_kg,Jaggery,బెల్లం,70,,1 kg,Salt & Sugar,cat_1791797422026,yes,,"approx. price, please check"
+new_red_chilli_powder_200_g,Red Chilli Powder,కారం పొడి,70,,200 g,Spices & Masalas,cat_1791797432411,yes,,"approx. price, please check"
+new_turmeric_powder_100_g,Turmeric Powder,పసుపు,30,,100 g,Spices & Masalas,cat_1791797432411,yes,,"approx. price, please check"
+new_coriander_powder_100_g,Coriander Powder,ధనియాల పొడి,25,,100 g,Spices & Masalas,cat_1791797432411,yes,,"approx. price, please check"
+new_mustard_seeds_100_g,Mustard Seeds,ఆవాలు,15,,100 g,Spices & Masalas,cat_1791797432411,yes,,"approx. price, please check"
+new_cumin_seeds_jeera_100_g,Cumin Seeds (Jeera),జీలకర్ర,45,,100 g,Spices & Masalas,cat_1791797432411,yes,,"approx. price, please check"
+new_fenugreek_seeds_100_g,Fenugreek Seeds,మెంతులు,15,,100 g,Spices & Masalas,cat_1791797432411,yes,,"approx. price, please check"
+new_black_pepper_50_g,Black Pepper,మిరియాలు,50,,50 g,Spices & Masalas,cat_1791797432411,yes,,"approx. price, please check"
+new_dry_red_chillies_250_g,Dry Red Chillies,ఎండు మిరపకాయలు,75,,250 g,Spices & Masalas,cat_1791797432411,yes,,"approx. price, please check"
+new_tamarind_500_g,Tamarind,చింతపండు,90,,500 g,Spices & Masalas,cat_1791797432411,yes,,"approx. price, please check"
+new_garam_masala_50_g,Garam Masala,గరం మసాలా,45,,50 g,Spices & Masalas,cat_1791797432411,yes,,"approx. price, please check"
+new_ginger_garlic_paste_200_g,Ginger Garlic Paste,అల్లం వెల్లుల్లి పేస్ట్,45,,200 g,Spices & Masalas,cat_1791797432411,yes,,"approx. price, please check"
+new_tea_powder_250_g,Tea Powder,టీ పొడి,130,,250 g,Tea & Coffee,cat_1791797452404,yes,,"approx. price, please check"
+new_instant_coffee_50_g,Instant Coffee,ఇన్‌స్టంట్ కాఫీ,180,,50 g,Tea & Coffee,cat_1791797452404,yes,,"approx. price, please check"
+new_filter_coffee_powder_200_g,Filter Coffee Powder,ఫిల్టర్ కాఫీ పొడి,130,,200 g,Tea & Coffee,cat_1791797452404,yes,,"approx. price, please check"
+new_glucose_biscuits_1_pack,Glucose Biscuits,గ్లూకోజ్ బిస్కెట్లు,10,,1 pack,Snacks & Biscuits,cat_1791797460261,yes,,"approx. price, please check"
+new_marie_biscuits_1_pack,Marie Biscuits,మేరీ బిస్కెట్లు,30,,1 pack,Snacks & Biscuits,cat_1791797460261,yes,,"approx. price, please check"
+new_cream_biscuits_1_pack,Cream Biscuits,క్రీమ్ బిస్కెట్లు,30,,1 pack,Snacks & Biscuits,cat_1791797460261,yes,,"approx. price, please check"
+new_potato_chips_1_pack,Potato Chips,ఆలూ చిప్స్,20,,1 pack,Snacks & Biscuits,cat_1791797460261,yes,,"approx. price, please check"
+new_mixture_200_g,Mixture,మిక్చర్,50,,200 g,Snacks & Biscuits,cat_1791797460261,yes,,"approx. price, please check"
+new_murukulu_200_g,Murukulu,మురుకులు,50,,200 g,Snacks & Biscuits,cat_1791797460261,yes,,"approx. price, please check"
+new_detergent_powder_1_kg,Detergent Powder,డిటర్జెంట్ పౌడర్,120,,1 kg,Cleaning & Household,cat_1791797467905,yes,,"approx. price, please check"
+new_dishwash_bar_1,Dishwash Bar,గిన్నెలు తోమే సబ్బు,30,,1,Cleaning & Household,cat_1791797467905,yes,,"approx. price, please check"
+new_dishwash_liquid_500_ml,Dishwash Liquid,డిష్‌వాష్ లిక్విడ్,110,,500 ml,Cleaning & Household,cat_1791797467905,yes,,"approx. price, please check"
+new_floor_cleaner_1_l,Floor Cleaner,ఫ్లోర్ క్లీనర్,200,,1 L,Cleaning & Household,cat_1791797467905,yes,,"approx. price, please check"
+new_toilet_cleaner_500_ml,Toilet Cleaner,టాయిలెట్ క్లీనర్,100,,500 ml,Cleaning & Household,cat_1791797467905,yes,,"approx. price, please check"
+new_scrub_pad_1,Scrub Pad,స్క్రబ్ ప్యాడ్,10,,1,Cleaning & Household,cat_1791797467905,yes,,"approx. price, please check"
+new_mosquito_coil_10_coils,Mosquito Coil,దోమల కాయిల్,45,,10 coils,Cleaning & Household,cat_1791797467905,yes,,"approx. price, please check"
+new_matchbox_10_boxes,Matchbox,అగ్గిపెట్టెలు,20,,10 boxes,Cleaning & Household,cat_1791797467905,yes,,"approx. price, please check"
+new_garbage_bags_30_bags,Garbage Bags,చెత్త సంచులు,99,,30 bags,Cleaning & Household,cat_1791797467905,yes,,"approx. price, please check"
+new_toothpaste_100_g,Toothpaste,టూత్‌పేస్ట్,60,,100 g,Personal Care,cat_1791797475210,yes,,"approx. price, please check"
+new_toothbrush_1,Toothbrush,టూత్‌బ్రష్,30,,1,Personal Care,cat_1791797475210,yes,,"approx. price, please check"
+new_shampoo_180_ml,Shampoo,షాంపూ,150,,180 ml,Personal Care,cat_1791797475210,yes,,"approx. price, please check"
+new_coconut_hair_oil_200_ml,Coconut Hair Oil,కొబ్బరి నూనె (జుట్టుకు),95,,200 ml,Personal Care,cat_1791797475210,yes,,"approx. price, please check"
+new_talcum_powder_100_g,Talcum Powder,పౌడర్,70,,100 g,Personal Care,cat_1791797475210,yes,,"approx. price, please check"
+new_handwash_200_ml,Handwash,హ్యాండ్‌వాష్,99,,200 ml,Personal Care,cat_1791797475210,yes,,"approx. price, please check"
+new_sanitary_pads_1_pack,Sanitary Pads,శానిటరీ ప్యాడ్స్,50,,1 pack,Personal Care,cat_1791797475210,yes,,"approx. price, please check"
+new_onion_1_kg,Onion,ఉల్లిపాయలు,40,,1 kg,Vegetables,cat_1793719382711,yes,,"approx. price, please check"
+new_tomato_1_kg,Tomato,టమాటాలు,30,,1 kg,Vegetables,cat_1793719382711,yes,,"approx. price, please check"
+new_potato_1_kg,Potato,బంగాళదుంపలు,35,,1 kg,Vegetables,cat_1793719382711,yes,,"approx. price, please check"
+new_green_chillies_250_g,Green Chillies,పచ్చిమిరపకాయలు,15,,250 g,Vegetables,cat_1793719382711,yes,,"approx. price, please check"
+new_ginger_250_g,Ginger,అల్లం,30,,250 g,Vegetables,cat_1793719382711,yes,,"approx. price, please check"
+new_garlic_250_g,Garlic,వెల్లుల్లి,60,,250 g,Vegetables,cat_1793719382711,yes,,"approx. price, please check"
+new_brinjal_500_g,Brinjal,వంకాయలు,25,,500 g,Vegetables,cat_1793719382711,yes,,"approx. price, please check"
+new_lady_s_finger_okra_500_g,Lady's Finger (Okra),బెండకాయలు,30,,500 g,Vegetables,cat_1793719382711,yes,,"approx. price, please check"
+new_carrot_500_g,Carrot,క్యారెట్,30,,500 g,Vegetables,cat_1793719382711,yes,,"approx. price, please check"
+new_lemon_4_pcs,Lemon,నిమ్మకాయలు,20,,4 pcs,Vegetables,cat_1793719382711,yes,,"approx. price, please check"
+new_curry_leaves_1_bunch,Curry Leaves,కరివేపాకు,5,,1 bunch,Vegetables,cat_1793719382711,yes,,"approx. price, please check"
+new_coriander_leaves_1_bunch,Coriander Leaves,కొత్తిమీర,10,,1 bunch,Vegetables,cat_1793719382711,yes,,"approx. price, please check"
+new_banana_1_dozen,Banana,అరటిపండ్లు,60,,1 dozen,Fruits,cat_1796966164306,yes,,"approx. price, please check"
+new_apple_1_kg,Apple,ఆపిల్,180,,1 kg,Fruits,cat_1796966164306,yes,,"approx. price, please check"
+new_pomegranate_1_kg,Pomegranate,దానిమ్మ,180,,1 kg,Fruits,cat_1796966164306,yes,,"approx. price, please check"
+new_sweet_lime_battayi_1_kg,Sweet Lime (Battayi),బత్తాయి,80,,1 kg,Fruits,cat_1796966164306,yes,,"approx. price, please check"
+new_papaya_1_pc,Papaya,బొప్పాయి,50,,1 pc,Fruits,cat_1796966164306,yes,,"approx. price, please check"
+new_eggs_6_pcs,Eggs,గుడ్లు,42,,6 pcs,"Bread, Eggs & Bakery",cat_1796966164307,yes,,"approx. price, please check"
+new_eggs_30_pcs_tray,Eggs,గుడ్లు,200,,30 pcs (tray),"Bread, Eggs & Bakery",cat_1796966164307,yes,,"approx. price, please check"
+new_bread_400_g,Bread,బ్రెడ్,45,,400 g,"Bread, Eggs & Bakery",cat_1796966164307,yes,,"approx. price, please check"
+new_rusk_200_g,Rusk,రస్క్,40,,200 g,"Bread, Eggs & Bakery",cat_1796966164307,yes,,"approx. price, please check"
+new_bun_1_pack,Bun,బన్,30,,1 pack,"Bread, Eggs & Bakery",cat_1796966164307,yes,,"approx. price, please check"
+new_cashew_nuts_100_g,Cashew Nuts,జీడిపప్పు,110,,100 g,Dry Fruits & Nuts,cat_1796966164308,yes,,"approx. price, please check"
+new_almonds_100_g,Almonds,బాదం,100,,100 g,Dry Fruits & Nuts,cat_1796966164308,yes,,"approx. price, please check"
+new_raisins_100_g,Raisins,కిస్మిస్,45,,100 g,Dry Fruits & Nuts,cat_1796966164308,yes,,"approx. price, please check"
+new_dates_250_g,Dates,ఖర్జూరం,90,,250 g,Dry Fruits & Nuts,cat_1796966164308,yes,,"approx. price, please check"
+new_instant_noodles_1_pack,Instant Noodles,నూడుల్స్,15,,1 pack,Instant & Ready to Cook,cat_1796966164309,yes,,"approx. price, please check"
+new_vermicelli_semiya_400_g,Vermicelli (Semiya),సేమియా,45,,400 g,Instant & Ready to Cook,cat_1796966164309,yes,,"approx. price, please check"
+new_idli_dosa_batter_1_kg,Idli / Dosa Batter,ఇడ్లీ / దోసె పిండి,70,,1 kg,Instant & Ready to Cook,cat_1796966164309,yes,,"approx. price, please check"
+new_oats_500_g,Oats,ఓట్స్,99,,500 g,Instant & Ready to Cook,cat_1796966164309,yes,,"approx. price, please check"
+new_mango_pickle_300_g,Mango Pickle,మామిడికాయ ఊరగాయ,90,,300 g,Pickles & Sauces,cat_1796966164310,yes,,"approx. price, please check"
+new_gongura_pickle_300_g,Gongura Pickle,గోంగూర పచ్చడి,90,,300 g,Pickles & Sauces,cat_1796966164310,yes,,"approx. price, please check"
+new_lemon_pickle_300_g,Lemon Pickle,నిమ్మకాయ ఊరగాయ,85,,300 g,Pickles & Sauces,cat_1796966164310,yes,,"approx. price, please check"
+new_tomato_ketchup_500_g,Tomato Ketchup,టమాటా సాస్,120,,500 g,Pickles & Sauces,cat_1796966164310,yes,,"approx. price, please check"
+new_soft_drink_750_ml,Soft Drink,కూల్ డ్రింక్,40,,750 ml,Beverages,cat_1796966164311,yes,,"approx. price, please check"
+new_fruit_juice_1_l,Fruit Juice,ఫ్రూట్ జ్యూస్,110,,1 L,Beverages,cat_1796966164311,yes,,"approx. price, please check"
+new_health_drink_powder_500_g,Health Drink Powder,హెల్త్ డ్రింక్,260,,500 g,Beverages,cat_1796966164311,yes,,"approx. price, please check"
+new_drinking_water_1_l,Drinking Water,మంచినీళ్ల బాటిల్,20,,1 L,Beverages,cat_1796966164311,yes,,"approx. price, please check"
+new_agarbatti_1_pack,Agarbatti,అగరబత్తీలు,50,,1 pack,Pooja Needs,cat_1796966164312,yes,,"approx. price, please check"
+new_camphor_50_g,Camphor,కర్పూరం,50,,50 g,Pooja Needs,cat_1796966164312,yes,,"approx. price, please check"
+new_deepam_oil_1_l,Deepam Oil,దీపారాధన నూనె,160,,1 L,Pooja Needs,cat_1796966164312,yes,,"approx. price, please check"
+new_cotton_wicks_1_pack,Cotton Wicks,వత్తులు,20,,1 pack,Pooja Needs,cat_1796966164312,yes,,"approx. price, please check"
+new_kumkum_50_g,Kumkum,కుంకుమ,20,,50 g,Pooja Needs,cat_1796966164312,yes,,"approx. price, please check"
+new_turmeric_pooja_100_g,Turmeric (Pooja),పసుపు (పూజకు),30,,100 g,Pooja Needs,cat_1796966164312,yes,,"approx. price, please check"
+new_baby_diapers_1_pack,Baby Diapers,డైపర్లు,350,,1 pack,Baby Care,cat_1796966164313,yes,,"approx. price, please check"
+new_baby_soap_1,Baby Soap,బేబీ సోప్,60,,1,Baby Care,cat_1796966164313,yes,,"approx. price, please check"
+new_baby_powder_100_g,Baby Powder,బేబీ పౌడర్,99,,100 g,Baby Care,cat_1796966164313,yes,,"approx. price, please check"
+new_baby_wipes_1_pack,Baby Wipes,బేబీ వైప్స్,99,,1 pack,Baby Care,cat_1796966164313,yes,,"approx. price, please check"
