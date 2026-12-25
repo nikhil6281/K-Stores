@@ -20,8 +20,13 @@ Google decides at steps 3 and 5. Nothing here guarantees approval.
 ## Step 1: Quick checks before you apply
 
 1. **Keep the closed test running.** Don't remove testers or stop the test until production is live.
-2. **Quality → Android vitals:** look at crashes and "ANRs" (app not responding). Note what it shows;
-   if there are many, tell me before applying.
+2. **Quality → Android vitals:** look at crashes and "ANRs" (app not responding). Checked on
+   25 Dec: no crashes and no ANRs in the last 28 days. Most other numbers say "Data unavailable",
+   which is normal with this few users.
+   **Engagement:** Vitals → Core value showed DAU/MAU 20%: after the first two days only about
+   0–3 testers opened the app each day. Google looks at engagement, so ask testers to use the app
+   for a few days before you apply (open it, search, add to cart, place an order if they need
+   groceries).
 3. **Policy and programs → Policy status** (or the Inbox): there should be no warnings.
 4. **Think about your real feedback.** Write down what testers actually told you (WhatsApp, calls,
    in person, Play's private feedback). You'll use it in questions 3 and 7.
@@ -43,7 +48,8 @@ Pick the option that is true for you.
 
 > Our testers are [family, friends and regular customers of our grocery shop] in Anantapur.
 > 12 testers joined the closed test and stayed opted in for the full 14 days, and the app was
-> installed on about 20 devices. Testers browsed the catalogue in English and Telugu, searched for
+> installed on about 20 devices. [Describe honestly how often they used it, for example: most
+> testers used it a lot in the first days and then when they needed groceries.] Testers browsed the catalogue in English and Telugu, searched for
 > products, chose pack sizes, added items to the cart, [placed real orders paid in cash or by UPI on
 > delivery,] tracked orders live and turned on order notifications. They also tried Google sign-in,
 > saved addresses, log out and account deletion. We kept in touch with them on WhatsApp and by
@@ -94,7 +100,8 @@ Choose the lowest range (**0 – 10K**). The app is for one local shop.
 > 12 testers used the app on their own phones for more than 14 days[ and placed real orders]. The
 > problems found during testing are fixed, and the main steps work on the phones we tested:
 > browsing, search, cart, Google sign-in, checkout with cash or UPI on delivery, live tracking,
-> the delivery code and account deletion. [Android vitals shows no / few crashes.] Our privacy
+> the delivery code and account deletion. Android vitals in Play Console shows no crashes and no
+> "app not responding" errors in the last 28 days. Our privacy
 > policy, account deletion page and Data safety form are complete, and the shop's staff handle
 > orders through the admin and delivery tools.
 
