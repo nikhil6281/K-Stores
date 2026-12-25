@@ -203,6 +203,8 @@ Thank you!
 
 ## Step 6: Apply for production (after 14 days)
 
+Full step-by-step guide with draft answers for Google's form: [PRODUCTION_ACCESS.md](PRODUCTION_ACCESS.md).
+
 1. Play Console → **Dashboard → Apply for production** (it unlocks after 14 days with 12+ testers).
 2. Answer the questions honestly: how you recruited testers, what feedback you got, what you changed, and why the app is ready.
 3. After Google approves (usually up to 7 days), go to **Test and release → Production → Create new release**.
